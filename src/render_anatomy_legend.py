@@ -21,13 +21,14 @@ import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
 import pandas as pd
 
+from _anatomy_colors import distinct_colors
+
 
 def render(dataset, out_path, ncol=None, fontsize=None):
     df = pd.read_csv(f"data/{dataset}/source/anatomy.csv")
     cats = list(df.columns)
     n = len(cats)
-    cmap = matplotlib.colormaps["tab20"].resampled(n)
-    colours = [cmap(i) for i in range(n)]
+    colours = distinct_colors(n)
 
     if ncol is None:
         ncol = 1 if n <= 6 else max(2, min(10, math.ceil(math.sqrt(n / 3))))

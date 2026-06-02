@@ -1,4 +1,4 @@
-"""Render Fig3A tissue-slice panels (Python+matplotlib, no R).
+"""Render Fig3a tissue-slice panels (Python+matplotlib, no R).
 
 Stand-alone, mirrors src/plot_datasets.R orientation handling per dataset:
 - brain (251208): source uses (x, -y_flipped); target uses (x, -y_flipped)
@@ -13,6 +13,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
 import sys
+
+from _anatomy_colors import distinct_colors
 
 
 def _load(path):
@@ -62,16 +64,18 @@ def render_expr(dataset, side, exp_path, x_path, y_path, out_path,
 def render_anatomy(dataset, side, anat_path, x_path, y_path, out_path,
                    *, s, w=1200, h=1200, dpi=100):
     df = pd.read_csv(anat_path)
+    # Iterate columns in CSV order so colour assignment matches the legend
+    # generator in src/render_anatomy_legend.py.
+    cats = list(df.columns)
     labels = df.idxmax(axis=1).values
-    cats = sorted(set(labels))
     idx = [cats.index(l) for l in labels]
-    cmap = matplotlib.colormaps["tab20"].resampled(len(cats))
+    colours = distinct_colors(len(cats))
+    point_colours = [colours[i] for i in idx]
     x, y = _load(x_path), _load(y_path)
     xc, yc = _coords(x, y, dataset, side)
     fig, ax = plt.subplots(figsize=(w/dpi, h/dpi), dpi=dpi)
-    ax.scatter(xc, yc, c=idx, cmap=cmap, s=s, marker="o",
-               linewidths=0, edgecolors="none",
-               vmin=-0.5, vmax=len(cats)-0.5)
+    ax.scatter(xc, yc, c=point_colours, s=s, marker="o",
+               linewidths=0, edgecolors="none")
     _blank_axes(ax)
     _save(fig, out_path, dpi)
 
@@ -85,13 +89,13 @@ def render_tissue(dataset, s):
             f"data/{dataset}/{side}/exp.csv",
             f"data/{dataset}/{side}/x.csv",
             f"data/{dataset}/{side}/y.csv",
-            f"plot/Figures/main/Fig3A_{name}_{side}.png", s=s)
+            f"plot/Figures/main/Fig3a_{name}_{side}.png", s=s)
         render_anatomy(
             dataset, side,
             f"data/{dataset}/{side}/anatomy.csv",
             f"data/{dataset}/{side}/x.csv",
             f"data/{dataset}/{side}/y.csv",
-            f"plot/Figures/main/Fig3A_{name}_{side}_anatomy.png", s=s)
+            f"plot/Figures/main/Fig3a_{name}_{side}_anatomy.png", s=s)
 
 
 if __name__ == "__main__":
