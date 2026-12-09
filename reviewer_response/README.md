@@ -1,0 +1,216 @@
+# Reviewer response analyses (Bioinformatics BIOINF-2026-2613, major revision)
+
+Additional analyses for the spatial benchmark (this repo = Fig. 3 brain +
+Suppl. kidney) addressing the referee comments that concern this repository.
+Nothing here modifies or overwrites the published pipeline outputs under
+`output/` or `plot/`; everything new lives in `reviewer_response/`.
+
+## Reviewer comments vs. status in this repo
+
+| # | Comment (abridged) | Reviewer | Status here |
+|---|---|---|---|
+| 1 | How are latent scores turned into a spatial mapping / warped signal? | R1-3 | **Answered** — exact code trace below ("How guided-PLS maps source to target"); no new computation needed |
+| 2 | C is a metadata-restricted cross-association, not a cross-covariance; class-size weighting / imbalance must be stated | R2-1 | **Answered + quantified** — exact element-wise form of the *implemented* C documented below; per-category contribution table + class-balanced variant (`02_guidedpls_variants.py`) |
+| 3 | No metadata-only trivial baseline | R2-3 | **Implemented** — per-region source-mean baseline (`01_metadata_baseline.py`), evaluated with identical target spots / markers / correlation code |
+| 4 | Fig. 3 CC differences (~0 vs ~0.4) not shown to be statistically meaningful; no p-values | R3 | **Implemented** — paired spatial block bootstrap, 95% CIs for method means and paired differences, 3 block sizes (`04_spatial_block_bootstrap.py`); naive spot-level Pearson p-values deliberately NOT used (pseudo-replication) |
+| 5 | Evaluation settings underspecified (k, dimensions, what is correlated, how methods compared) | R1-4/R2-5 | **Answered** — settings table below; per-pair CC table for every method (`03_pairwise_cc_table.py`) |
+| — | Sensitivity to metadata granularity & imbalance (R1-7) | R1-7 | **Implemented for this dataset** — class-balanced C variant; coarse-label variant using the CCF layer hierarchy (194→128 regions, brain only); effective rank of C per variant |
+| — | Formal derivation of guided-PLS vs PLS/CCA (R1-1), score definition (R1-2) | R1 | **Main text / guidedPLS package repo** — but note: the element-wise form implemented in guidedPLS 1.2.0 (below) should be what the Methods states |
+| — | Pamona comparison, RNA/ATAC donor hold-out, Seurat/GAM discussion (R1-6, R2-2, R2-4) | R1/R2 | **Out of scope here** — single-cell benchmark lives in `chiba-ai-med/guidedPLS-experiments-sc` |
+| — | Multi-omics NMF/JIVE/LMF/MOCSS baselines (R3) | R3 | **Main text / other repos** — those are vertical-integration methods; for this spatial benchmark the added metadata-only baseline addresses the "is it just the labels?" concern |
+| — | Fig. 4/5 error bars (R3) | R3 | **Other repos** (sc / bulk) |
+
+## How guided-PLS maps source to target (reviewer comment 1)
+
+Verified against the running code, not the README text. Chain:
+`src/guidedpls.R` → `guidedPLS()` (R package guidedPLS 1.2.0) →
+`kNNWarping()` in `src/Functions.R:51-67`.
+
+1. `guidedPLS(X1, X2, Y1, Y2)` with X1 = source expression (47,734 spots ×
+   173 lipids), X2 = target expression (39,891 spots × 1,120 genes), Y1/Y2 =
+   one-hot anatomy (spots × 194 union categories). Internally
+   (`.initguidedPLS`): X and Y are **row-standardised** (each spot across its
+   features/categories), `YX1 = Y1ᵀX1` (194×173) and `YX2 = Y2ᵀX2`
+   (194×1,120) are formed and **column-standardised** (each feature across
+   the 194 categories), then `M = YX1ᵀ YX2` (173×1,120) is decomposed by SVD,
+   `M = U Σ Vᵀ`.
+2. Sample-level embeddings are `scoreX1 = X1 U` (source spots × components)
+   and `scoreX2 = X2 V` (target spots × components) — i.e. **individual spots
+   are projected by the loading matrices**, answering R1-2: Z indexed by
+   categories is only the guide-level score; spot-level embeddings are X·W.
+3. `kNNWarping(out, X1, Y1, r=18, k=11)` (`src/Functions.R:51`):
+   scores are column-standardised (R `scale()`), then for **each target spot**
+   the k = 11 nearest **source spots** are found in the first r = 18 latent
+   dimensions (Euclidean, exact kd-tree via `RANN::nn2`).
+4. `warped_exp[target spot] = unweighted mean` of those 11 source spots'
+   original expression rows (`colMeans`, `src/Functions.R:59-61`). The warped
+   anatomy label is the majority label of the same 11 neighbours.
+5. **Spatial coordinates are never used in the mapping.** Alignment happens
+   purely in the shared latent space; target (x, y) are used only to draw the
+   warped values at the target spot positions. There is no interpolation in
+   coordinate space and no geometric transform.
+
+The Python re-implementation of exactly this chain
+(`00_replicate_guidedpls.py`) reproduces the archived R outputs to
+max |ΔCC| < 1e-4 and per-column correlation 1.0000 with
+`output/251208/guidedpls/warped.txt` — the trace above is the code that ran.
+(Kidney: ΔCC = 0.0006, warped correlation 0.965 — not bit-exact because with
+only 4 anatomy categories C has 3 informative singular values and the 4th,
+near-zero component is numerically rotation-ambiguous; the kNN step then
+picks slightly different neighbours. This does not affect any conclusion.)
+
+## What C actually is (reviewer comment 2) and imbalance analysis
+
+With one-hot Y and the normalisations above, the implemented matrix is
+
+  M[j,l] = Σ_c  ỹx1[c,j] · ỹx2[c,l]
+
+where ỹx1[c,·] is the **column-standardised class sum** of row-standardised
+source expression over the spots in category c (and likewise ỹx2). So M is a
+metadata-restricted cross-association accumulated over same-label
+category pairs — the reviewers are right that it is not a covariance — and a
+category's row norm grows with its spot count: **class sums, not class
+means**. Findings on the brain data (`tables/251208_category_stats.csv`):
+
+- 194 union categories: 117 shared, 47 source-only, 30 target-only.
+  Class sizes span 0–2,214 source spots (median 141).
+- Contribution of category c to M (Frobenius norm of its rank-1 term):
+  top-10 regions (Field CA1, Caudoputamen, Piriform area, …) carry **56%**
+  of the total; correlation with log(n1c·n2c) is 0.26 — the column
+  standardisation partly damps, but does not remove, the class-size weighting.
+- Categories empty in one modality (77 of 194, a by-product of the union-Y
+  encoding) still contribute **15.6%** via identical constant rows of YX —
+  worth stating in Methods as a known property of the union encoding.
+- **Class-balanced variant** (class means instead of sums, i.e. category rows
+  divided by class size): mean CC drops from 0.338 to 0.231 but remains far
+  above all other method families — the ranking in Fig. 3B is not an artifact
+  of the class-size weighting. Effective rank of M: 2.4 (original) vs 1.1
+  (balanced); see `tables/251208_variant_summary.csv`, Fig R4c.
+- **Granularity** (CCF hierarchy only: cortical ", layer X" labels merged
+  into their parent area, 194→128 regions): mean CC 0.364 vs 0.338 —
+  guided-PLS is insensitive to this one defensible coarsening. No arbitrary
+  merges were made; kidney has only 3 categories and no hierarchy, so the
+  granularity analysis is brain-only.
+
+## Metadata-only baseline (reviewer comment 3)
+
+`01_metadata_baseline.py`: for each anatomy category, the mean source
+expression over all source spots of that category is assigned **as a constant**
+to every target spot of the same category (the 30 target-only categories fall
+back to the global source mean; 5,611 of 39,891 target spots). Evaluated with
+the same 40 marker pairs, the same target spots, and the same Pearson code
+path as every other method.
+
+Brain result: mean CC 0.173 vs guided-PLS 0.338. guided-PLS is higher on
+34/40 pairs (Fig R2) and the paired difference in mean CC is +0.165
+[0.139, 0.189] (95% block-bootstrap CI, 10×10 blocks; stable at 6×6 and
+14×14). Even the class-balanced guided-PLS variant beats the baseline
+(+0.059 [0.030, 0.084]). So the latent structure adds signal beyond
+"using the labels" — but note the baseline itself (0.173) already exceeds all
+IR and OT methods, which reinforces how much of the task the labels carry.
+
+## Uncertainty of the CC comparison (reviewer comment 4)
+
+`04_spatial_block_bootstrap.py`, seed 20261208, B = 2,000.
+
+- **Why not naive p-values:** spots are spatially autocorrelated; treating
+  39,891 spots as independent observations makes any Pearson p-value
+  meaninglessly small (pseudo-replication). We therefore do not report them.
+- **What we do instead:** target spots are partitioned into contiguous square
+  blocks (grid over the ST bounding box); bootstrap replicates resample
+  *blocks* with replacement. Correlations are recomputed exactly from
+  block-level sufficient statistics. The **same resampled blocks are applied
+  to all methods**, so method differences are paired. Three block scales
+  (6×6: 35 blocks, 10×10: 95, 14×14: 179; medians 1,257/438/229 spots per
+  block) give near-identical CIs — the inference is not sensitive to block
+  size within this range.
+- **Degenerate methods:** OT-FRLC (rank 50) and IR-SimpleITK (rigid, sum)
+  produce (near-)constant warped signals on the brain data, so their Pearson
+  correlations are essentially undefined (0 variance in many resampled
+  blocks); their CIs in the tables collapse to ~0 and NaN replicates are
+  dropped. This is a property of those methods' outputs, already visible in
+  Fig. 3E.
+- **Results:** guided-PLS mean CC 0.338 [0.312, 0.359]; all paired
+  differences vs IR (≈ +0.21), OT (≈ +0.32) and the metadata baseline
+  (+0.165) exclude 0 at every block size, two-sided bootstrap p ≤ 0.001
+  after Benjamini–Hochberg adjustment across the 14 comparisons per block
+  size (`tables/251208_bootstrap_diff_ci.csv`).
+- **Explicit limitations:** (i) this quantifies sampling uncertainty within a
+  single section pair — it says nothing about replication across sections or
+  animals; the kidney dataset is the only second-tissue replication available
+  here. (ii) The 40 marker pairs are correlated read-outs of one myelin axis
+  (HexCer/SM × Mog/Sox10), not independent biological replicates; we average
+  over them and resample space, we do not pretend n = 40 independent tests.
+  (iii) Block bootstrap assumes dependence is short-ranged relative to block
+  size; the block-size sensitivity check is the diagnostic we can offer within
+  one section.
+
+## Kidney replication (Suppl. Fig. S2 dataset)
+
+Same pipeline on the kidney data (12,275 source spots × 422 lipids;
+177,369 target spots; 4 anatomy categories, all shared; 1 marker pair
+FA 22:6 × Slc27a2):
+
+- guided-PLS CC 0.780 [0.761, 0.790] > metadata-only baseline 0.631
+  [0.584, 0.659]; paired difference +0.148 [0.127, 0.178], BH p ≤ 0.001,
+  stable across the three block sizes.
+- Class-balanced variant: 0.731 — again slightly below the original but far
+  above the baseline (+0.101 [0.074, 0.135] over the baseline).
+- Only 4 categories ⇒ effective rank of C is 2.9 and contribution follows
+  class size closely (r_log = 0.86); no label hierarchy exists, so the
+  granularity variant is skipped.
+- OT-FRLC warped output is constant (CC undefined; NaN in the tables) and
+  OT-LR-GW's kidney warped.txt is empty/degenerate and is excluded — both
+  already noted in the paper as degenerate on kidney.
+
+## Evaluation settings (reviewer comment 5)
+
+| Setting | Value | Where in code |
+|---|---|---|
+| guided-PLS components used for warping (r) | 18 | `src/guidedpls.R:31` |
+| kNN neighbours (k) | 11, Euclidean in standardised score space, exact search | `src/Functions.R:56-58` |
+| Warped signal | unweighted mean of the k source spots' expression | `src/Functions.R:59-61` |
+| Correlation | Pearson, warped source marker vs target gene marker, over all 39,891 target spots | `src/Functions.R:33-48`, `src/evaluate.R` |
+| Marker pairs (brain) | 10 HexCer + 10 SM lipids × {Mog, Sox10} = 40 | `src/Functions.R:12-31` |
+| Fig. 3B bars | mean ± SD over all (parameter, pair) combinations per method | `src/render_cc_barplot.py` |
+| OT parameter used for paired tests here | best mean-CC parameter: qGW 1E+10, FRLC rank 50, LR-GW rank 20 | `tables/251208_best_ot_params.txt` |
+
+## Files
+
+Scripts (`scripts/`, run in order; Python ≥3.10 with numpy/pandas/sklearn/matplotlib):
+
+```bash
+PY=/home/koki/anaconda3/envs/pytorch/bin/python3   # any env with the libs above
+$PY reviewer_response/scripts/00_replicate_guidedpls.py 251208   # validation
+$PY reviewer_response/scripts/01_metadata_baseline.py  251208
+$PY reviewer_response/scripts/02_guidedpls_variants.py 251208
+$PY reviewer_response/scripts/03_pairwise_cc_table.py  251208
+$PY reviewer_response/scripts/04_spatial_block_bootstrap.py 251208
+$PY reviewer_response/scripts/05_figures.py 251208
+# same with "kidney" (coarse-label variant is skipped automatically: no hierarchy)
+```
+
+Inputs used: `data/{251208,kidney}/{source,target}/*` and the **cached**
+per-method outputs `output/{dataset}/{method}/.../{warped.txt,cc.csv}` from the
+published pipeline — no OT/IR method was re-run.
+
+Tables (`tables/`): `{ds}_cc_per_pair_long.csv` (every method/parameter/pair),
+`{ds}_cc_per_pair_wide.csv` (40 pairs × methods), `{ds}_cc_method_summary.csv`,
+`{ds}_bootstrap_method_ci.csv`, `{ds}_bootstrap_diff_ci.csv`,
+`{ds}_bootstrap_pair_ci_guidedpls.csv`, `{ds}_category_stats.csv`,
+`{ds}_variant_summary.csv`, `{ds}_singular_values.csv`.
+
+Figures (`figures/`): `{ds}_R1_method_comparison.png` (bar + 95% CI + all 40
+pair dots, incl. baseline and variants), `{ds}_R2_guidedpls_vs_baseline.png`
+(paired per-pair scatter), `{ds}_R3_paired_differences.png` (forest plot,
+3 block sizes), `{ds}_R4_category_imbalance.png` (region sizes, contribution
+to C, spectra/effective rank).
+
+New method outputs (`output/{ds}/{metadata_baseline,guidedpls_classbalanced,
+guidedpls_coarse,guidedpls_replication}/{warped.txt,cc.csv}`) use the same
+formats as the published methods and do not touch `output/` at the repo root.
+**Disk note:** for kidney the full warped matrices (≈1.4 GB each,
+177,369 × 422) were trimmed to the marker column after the bootstrap ran
+(`warped_markers.txt`); rerunning `04_spatial_block_bootstrap.py kidney`
+requires regenerating them first with `01_metadata_baseline.py kidney` and
+`02_guidedpls_variants.py kidney` (a few minutes each).

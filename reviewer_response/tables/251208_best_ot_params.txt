@@ -1,0 +1,3 @@
+qgw	1E+10
+frlc	50
+lrgw	20

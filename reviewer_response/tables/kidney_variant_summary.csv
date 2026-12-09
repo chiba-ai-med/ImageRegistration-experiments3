@@ -1,0 +1,3 @@
+variant,n_categories,mean_CC,median_CC,min_CC,max_CC,effective_rank_M,n_sv_gt_1pct_max,"rank_bound_min(p1,p2,q)"
+"guidedpls (original, class-sum weighting)",4,0.7806323338736002,0.7806323338736002,0.7806323338736002,0.7806323338736002,2.911784852373845,3,4
+guidedpls_classbalanced (equal category weight),4,0.7314379701471486,0.7314379701471486,0.7314379701471486,0.7314379701471486,2.8813726637855774,3,4

@@ -1,0 +1,2 @@
+source_marker,target_marker,frlc,guidedpls,guidedpls_classbalanced,guidedpls_replication,ir_anat_affine,ir_anat_rigid,ir_anat_sitk_rigid,ir_sum_affine,ir_sum_rigid,ir_sum_sitk_rigid,metadata_baseline,qgw
+"""FA.22.6""",Slc27a2,0.0016474717438929,0.779575543221928,0.7314379701471486,0.7806323338736002,-0.0011823292124986,0.0031082095980318,-0.0004574612967942,0.0099322401460857,0.0049833255735249,0.0014480716698564,0.6307916306328635,-0.0334681722685833
