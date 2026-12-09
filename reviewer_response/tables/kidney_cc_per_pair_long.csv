@@ -24,3 +24,5 @@ guidedpls,,"""FA.22.6""",Slc27a2,0.779575543221928
 metadata_baseline,,"""FA.22.6""",Slc27a2,0.6307916306328635
 guidedpls_classbalanced,,"""FA.22.6""",Slc27a2,0.7314379701471486
 guidedpls_replication,,"""FA.22.6""",Slc27a2,0.7806323338736002
+aggpca,,"""FA.22.6""",Slc27a2,0.7759998016683293
+aggpca_ls,,"""FA.22.6""",Slc27a2,0.7088236699831146

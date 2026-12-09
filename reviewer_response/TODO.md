@@ -3,27 +3,21 @@
 このリポジトリ (ImageRegistration-experiments3) で残っている査読対応作業の一覧。
 完了済みの内容・結果は `reviewer_response/README.md` を参照。
 
-## 1. Kidney への aggPCA 統合（未完了）
+## 1. Kidney への aggPCA 統合（2026-12-09 完了）
 
-aggPCA / aggPCA(LS) の kidney 出力自体は生成済み
-(`reviewer_response/output/kidney/{aggpca,aggpca_ls}/`、gitignore 対象) だが、
-下流への統合が未実施:
-
-- [ ] `03_pairwise_cc_table.py` を kidney で再実行し、
-      `tables/kidney_cc_*.csv` に aggpca / aggpca_ls を追加する。
-- [ ] `04_spatial_block_bootstrap.py` を kidney で再実行し、
-      aggpca 比較 (aggpca − metadata_baseline 等) の CI を追加する。
-      **ブロッカー**: ディスク節約のため kidney の
-      metadata_baseline / guidedpls_classbalanced / guidedpls_replication の
-      フル `warped.txt` (各 ~1.4GB) を `warped_markers.txt` にトリム済み。
-      04 の再実行にはフル warped が必要なので、先に
-      `01_metadata_baseline.py` / `02_guidedpls_variants.py` / `00` キャッシュから
-      kidney 分を再生成する (数分オーダー、ディスク残量に注意: 前回 98% 到達)。
-- [ ] `05_figures.py` を kidney で再実行し、R1/R3 に aggpca を反映する。
-- [ ] `README.md` の kidney セクションに aggpca の結果を追記する
-      (現状 brain のみ記載)。
-- [ ] kidney の aggpca / aggpca_ls の `warped.txt` もブートストラップ後に
-      `warped_markers.txt` へトリムしてディスクを回収する。
+- [x] `03_pairwise_cc_table.py` を kidney で再実行し、
+      `tables/kidney_cc_*.csv` に aggpca / aggpca_ls を追加した
+      (aggpca 0.776, aggpca_ls 0.709)。
+- [x] `04_spatial_block_bootstrap.py` を kidney で再実行し、
+      aggpca 比較の CI を追加した。フル warped の再生成は不要:
+      04 に `warped_markers.txt` フォールバックを追加し、トリム済み
+      ファイルを直接読むようにした (既存手法の CI は再現を確認)。
+- [x] `05_figures.py` を kidney で再実行し、R1/R3 に aggpca を反映した。
+- [x] `README.md` の kidney セクションに aggpca の結果を追記した
+      (guided-PLS − aggPCA は CI が 0 をまたぐ; aggPCA(LS) は brain と
+      異なり baseline より上)。
+- [x] kidney の aggpca / aggpca_ls の `warped.txt` を検証のうえ
+      `warped_markers.txt` へトリムし、約 2.6GB を回収した。
 
 ## 2. Response to Reviewers 本文（このリポジトリ外、原稿側の作業）
 

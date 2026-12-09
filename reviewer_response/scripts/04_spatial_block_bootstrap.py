@@ -51,6 +51,14 @@ MK = rep.MARKERS[DATASET]
 SRC, TGT = MK["source"], MK["target"]
 
 
+def warped_or_markers(d):
+    """Full warped.txt, or the marker-columns-only file it was trimmed to
+    (large kidney matrices are trimmed to save disk; both are CSV with the
+    same header style, and only the marker columns are read anyway)."""
+    full = d / "warped.txt"
+    return full if full.exists() else d / "warped_markers.txt"
+
+
 def method_paths(best):
     base = ROOT / "output" / DATASET
     nb = ROOT / "reviewer_response" / "output" / DATASET
@@ -65,11 +73,12 @@ def method_paths(best):
         f"frlc ({best['frlc']})": base / f"frlc/{best['frlc']}/warped.txt",
         f"lrgw ({best['lrgw']})": base / f"lrgw/{best['lrgw']}/warped.txt",
         "guidedpls": base / "guidedpls/warped.txt",
-        "metadata_baseline": nb / "metadata_baseline/warped.txt",
-        "guidedpls_classbalanced": nb / "guidedpls_classbalanced/warped.txt",
-        "guidedpls_coarse": nb / "guidedpls_coarse/warped.txt",
-        "aggpca": nb / "aggpca/warped.txt",
-        "aggpca_ls": nb / "aggpca_ls/warped.txt",
+        "metadata_baseline": warped_or_markers(nb / "metadata_baseline"),
+        "guidedpls_classbalanced": warped_or_markers(
+            nb / "guidedpls_classbalanced"),
+        "guidedpls_coarse": warped_or_markers(nb / "guidedpls_coarse"),
+        "aggpca": warped_or_markers(nb / "aggpca"),
+        "aggpca_ls": warped_or_markers(nb / "aggpca_ls"),
     }
     return {m: p for m, p in paths.items() if p.exists()}
 

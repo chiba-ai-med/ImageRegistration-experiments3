@@ -193,6 +193,18 @@ FA 22:6 × Slc27a2):
   sizes.
 - Class-balanced variant: 0.731 — again slightly below the original but far
   above the baseline (+0.101 [0.074, 0.135] over the baseline).
+- Metadata-aggregated PCA (unit): 0.776 [0.764, 0.787] — indistinguishable
+  from guided-PLS by this analysis (paired difference guided-PLS − aggPCA
+  +0.003 [−0.013, +0.018], CI spans 0 at every block size) and clearly above
+  the metadata-only baseline (+0.145 [0.113, 0.188], CI not spanning 0).
+  Same picture as on the brain data.
+- Metadata-aggregated PCA (LS): 0.709 [0.691, 0.724] — below guided-PLS
+  (paired difference +0.070 [0.053, 0.089] in guided-PLS's favour, CI not
+  spanning 0) but, unlike on the brain data, above the metadata-only
+  baseline (+0.078 [0.047, 0.116], CI not spanning 0). This fits the
+  K-dependence suggested in the aggregated-PCA section: with only 4
+  well-populated categories the inverse-Gram (LS) projection stays benign,
+  whereas with the brain's 194 categories it fell below the baseline.
 - Only 4 categories ⇒ effective rank of C is 2.9 and contribution follows
   class size closely (r_log = 0.86); no label hierarchy exists, so the
   granularity variant is skipped.
@@ -245,10 +257,12 @@ pair dots, incl. baseline and variants), `{ds}_R2_guidedpls_vs_baseline.png`
 to C, spectra/effective rank).
 
 New method outputs (`output/{ds}/{metadata_baseline,guidedpls_classbalanced,
-guidedpls_coarse,guidedpls_replication}/{warped.txt,cc.csv}`) use the same
-formats as the published methods and do not touch `output/` at the repo root.
-**Disk note:** for kidney the full warped matrices (≈1.4 GB each,
-177,369 × 422) were trimmed to the marker column after the bootstrap ran
-(`warped_markers.txt`); rerunning `04_spatial_block_bootstrap.py kidney`
-requires regenerating them first with `01_metadata_baseline.py kidney` and
-`02_guidedpls_variants.py kidney` (a few minutes each).
+guidedpls_coarse,guidedpls_replication,aggpca,aggpca_ls}/{warped.txt,cc.csv}`)
+use the same formats as the published methods and do not touch `output/` at
+the repo root. **Disk note:** for kidney the full warped matrices (≈1.4 GB
+each, 177,369 × 422) of all reviewer-response methods were trimmed to the
+marker column (`warped_markers.txt`), with the extracted column verified
+against the full matrix and the stored cc.csv before deletion.
+`04_spatial_block_bootstrap.py` reads `warped_markers.txt` directly when
+`warped.txt` is absent, so the kidney bootstrap remains rerunnable without
+regenerating the full matrices.
