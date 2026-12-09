@@ -94,7 +94,7 @@ means**. Findings on the brain data (`tables/251208_category_stats.csv`):
   (10×10 blocks), i.e. the CI does not span 0, and the direction is the same
   at 6×6 and 14×14. This is a result for this dataset, marker set and one
   CCF-based coarsening only — it does not establish that coarser labels are
-  generally better. No arbitrary merges were made; kidney has only 3
+  generally better. No arbitrary merges were made; kidney has only 4
   categories and no hierarchy, so the granularity analysis is brain-only.
 
 ## Metadata-only baseline (reviewer comment 3)

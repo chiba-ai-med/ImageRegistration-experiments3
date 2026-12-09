@@ -2,6 +2,8 @@
 
 このリポジトリ (ImageRegistration-experiments3) で残っている査読対応作業の一覧。
 完了済みの内容・結果は `reviewer_response/README.md` を参照。
+論文改訂・Response 用の最終サマリ (2026-12-09 作成、全数値をテーブルと照合済み):
+`docs/revision_summary.md`。**このリポジトリでの追加解析は完了。**
 
 ## 1. Kidney への aggPCA 統合（2026-12-09 完了）
 
