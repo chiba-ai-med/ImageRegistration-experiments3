@@ -21,7 +21,10 @@ Outputs (reviewer_response/tables/):
   {ds}_bootstrap_diff_ci.csv     paired differences in mean CC
                                  (guidedpls - every other method; and
                                  guidedpls variants vs metadata baseline),
-                                 95% CI + bootstrap two-sided p + BH-adjusted
+                                 95% percentile CI (no p-values: the ordinary
+                                 bootstrap distribution is centred on the
+                                 observed difference, not on a null, so sign
+                                 proportions from it are not null p-values)
   {ds}_bootstrap_pair_ci_guidedpls.csv  per-pair 95% CI for guided-PLS and the
                                  metadata baseline (main grid size)
 
@@ -65,6 +68,8 @@ def method_paths(best):
         "metadata_baseline": nb / "metadata_baseline/warped.txt",
         "guidedpls_classbalanced": nb / "guidedpls_classbalanced/warped.txt",
         "guidedpls_coarse": nb / "guidedpls_coarse/warped.txt",
+        "aggpca": nb / "aggpca/warped.txt",
+        "aggpca_ls": nb / "aggpca_ls/warped.txt",
     }
     return {m: p for m, p in paths.items() if p.exists()}
 
@@ -179,40 +184,27 @@ def main():
         comps = ([("guidedpls", m) for m in methods if m != "guidedpls"]
                  + [(a, b) for a, b in
                     [("guidedpls_classbalanced", "metadata_baseline"),
-                     ("guidedpls_coarse", "metadata_baseline")]
+                     ("guidedpls_coarse", "metadata_baseline"),
+                     ("aggpca", "metadata_baseline"),
+                     ("aggpca_ls", "metadata_baseline")]
                     if a in methods and b in methods])
-        pvals, tmp = [], []
         for a, b in comps:
             d = mean_cc[:, methods.index(a)] - mean_cc[:, methods.index(b)]
             ok = ~np.isnan(d)
-            if ok.sum() < B // 2:      # degenerate method: p undefined
-                lo = med = hi = p = np.nan
+            if ok.sum() < B // 2:      # degenerate method: CI undefined
+                lo = med = hi = np.nan
             else:
-                d = d[ok]
-                lo, med, hi = pctl(d)
-                p = 2 * min((d <= 0).mean(), (d >= 0).mean())
-                p = min(max(p, 1 / len(d)), 1.0)
-            pvals.append(p)
-            tmp.append({"grid": f"{g}x{g}", "comparison": f"{a} - {b}",
-                        "diff_ci_lo": lo, "diff_median": med,
-                        "diff_ci_hi": hi, "boot_p_two_sided": p})
-        # BH adjustment within this grid size (NaN p excluded)
-        pvals = np.asarray(pvals, dtype=float)
-        padj = np.full(len(pvals), np.nan)
-        valid = np.where(~np.isnan(pvals))[0]
-        order = valid[np.argsort(pvals[valid])]
-        prev = 1.0
-        for rank, k in enumerate(order[::-1]):
-            i_rank = len(order) - rank
-            prev = min(prev, pvals[k] * len(order) / i_rank)
-            padj[k] = prev
-        for row, pa in zip(tmp, padj):
-            row["boot_p_BH"] = pa
-            diff_rows.append(row)
+                lo, med, hi = pctl(d[ok])
+            diff_rows.append({"grid": f"{g}x{g}",
+                              "comparison": f"{a} - {b}",
+                              "diff_ci_lo": lo, "diff_median": med,
+                              "diff_ci_hi": hi})
 
         if g == MAIN_GRID:
             for m in ["guidedpls", "metadata_baseline",
-                      "guidedpls_classbalanced"]:
+                      "guidedpls_classbalanced", "aggpca", "aggpca_ls"]:
+                if m not in methods:
+                    continue
                 mi = methods.index(m)
                 for si, s in enumerate(SRC):
                     for ti, t in enumerate(TGT):

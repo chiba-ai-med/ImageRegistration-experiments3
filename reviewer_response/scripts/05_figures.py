@@ -42,6 +42,8 @@ COLORS = {
     "guidedpls_coarse": "#A65628",
     "guidedpls_classbalanced": "#F781BF",
     "metadata_baseline": "#4D4D4D",
+    "aggpca": "#984EA3",
+    "aggpca_ls": "#FFB000",
     "qgw": "#1B9E77", "frlc": "#D95F02", "lrgw": "#7570B3",
     "ir_sum_rigid": "#E7298A", "ir_sum_affine": "#66A61E",
     "ir_sum_sitk_rigid": "#E6AB02", "ir_anat_rigid": "#A6761D",
@@ -52,6 +54,8 @@ DISPLAY = {
     "guidedpls_coarse": "guided-PLS, coarse labels (128 regions)",
     "guidedpls_classbalanced": "guided-PLS, class-balanced C",
     "metadata_baseline": "metadata-only baseline (per-region mean)",
+    "aggpca": "metadata-aggregated PCA",
+    "aggpca_ls": "metadata-aggregated PCA (LS)",
     "qgw": f"OT-qGW ({best['qgw']})",
     "frlc": f"OT-FRLC (rank {best['frlc']})",
     "lrgw": f"OT-LR-GW (rank {best['lrgw']})",
@@ -173,8 +177,8 @@ def fig_r3(dci):
     ax.set_xlabel("Difference in mean CC (guided-PLS − method), "
                   "95% paired block-bootstrap CI", fontsize=10.5)
     ax.set_title(f"Paired method differences, {TITLE[0]} (B=2000, same "
-                 "resampled blocks for all methods;\nBH-adjusted bootstrap "
-                 "p in tables/*_bootstrap_diff_ci.csv)", fontsize=10.5,
+                 "resampled blocks for all methods;\n95% paired "
+                 "block-bootstrap percentile CIs)", fontsize=10.5,
                  loc="left")
     ax.legend(fontsize=9, frameon=False, loc="lower right")
     ax.grid(axis="x", color="0.92", linewidth=0.6, zorder=0)

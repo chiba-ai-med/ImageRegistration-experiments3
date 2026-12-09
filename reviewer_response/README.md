@@ -12,6 +12,7 @@ Nothing here modifies or overwrites the published pipeline outputs under
 | 1 | How are latent scores turned into a spatial mapping / warped signal? | R1-3 | **Answered** — exact code trace below ("How guided-PLS maps source to target"); no new computation needed |
 | 2 | C is a metadata-restricted cross-association, not a cross-covariance; class-size weighting / imbalance must be stated | R2-1 | **Answered + quantified** — exact element-wise form of the *implemented* C documented below; per-category contribution table + class-balanced variant (`02_guidedpls_variants.py`) |
 | 3 | No metadata-only trivial baseline | R2-3 | **Implemented** — per-region source-mean baseline (`01_metadata_baseline.py`), evaluated with identical target spots / markers / correlation code |
+| 3b | Label-guided competing methods (metadata-guided CCA / multi-block PLS suggested by R2; other integration methods by R3) | R2-3, R3 | **Metadata-aggregated PCA implemented** (`06_aggpca.py`, same formulation as guidedPLS-experiments-sim). Guided-CCA: examined in the sim repo, excluded there for numerical instability / regularisation dependence / cost — explain in Response, no spatial run. Multi-block PLS: needs paired samples; category-aggregated versions reduce to (near-)guided-PLS — explain in Response, no run. |
 | 4 | Fig. 3 CC differences (~0 vs ~0.4) not shown to be statistically meaningful; no p-values | R3 | **Implemented** — paired spatial block bootstrap, 95% CIs for method means and paired differences, 3 block sizes (`04_spatial_block_bootstrap.py`); naive spot-level Pearson p-values deliberately NOT used (pseudo-replication) |
 | 5 | Evaluation settings underspecified (k, dimensions, what is correlated, how methods compared) | R1-4/R2-5 | **Answered** — settings table below; per-pair CC table for every method (`03_pairwise_cc_table.py`) |
 | — | Sensitivity to metadata granularity & imbalance (R1-7) | R1-7 | **Implemented for this dataset** — class-balanced C variant; coarse-label variant using the CCF layer hierarchy (194→128 regions, brain only); effective rank of C per variant |
@@ -87,10 +88,14 @@ means**. Findings on the brain data (`tables/251208_category_stats.csv`):
   of the class-size weighting. Effective rank of M: 2.4 (original) vs 1.1
   (balanced); see `tables/251208_variant_summary.csv`, Fig R4c.
 - **Granularity** (CCF hierarchy only: cortical ", layer X" labels merged
-  into their parent area, 194→128 regions): mean CC 0.364 vs 0.338 —
-  guided-PLS is insensitive to this one defensible coarsening. No arbitrary
-  merges were made; kidney has only 3 categories and no hierarchy, so the
-  granularity analysis is brain-only.
+  into their parent area, 194→128 regions): the coarse-label variant reaches
+  a *higher* mean CC than the original labels, 0.364 vs 0.338; the paired
+  difference (coarse − original) is +0.026 with 95% CI [+0.017, +0.036]
+  (10×10 blocks), i.e. the CI does not span 0, and the direction is the same
+  at 6×6 and 14×14. This is a result for this dataset, marker set and one
+  CCF-based coarsening only — it does not establish that coarser labels are
+  generally better. No arbitrary merges were made; kidney has only 3
+  categories and no hierarchy, so the granularity analysis is brain-only.
 
 ## Metadata-only baseline (reviewer comment 3)
 
@@ -108,6 +113,30 @@ Brain result: mean CC 0.173 vs guided-PLS 0.338. guided-PLS is higher on
 (+0.059 [0.030, 0.084]). So the latent structure adds signal beyond
 "using the labels" — but note the baseline itself (0.173) already exceeds all
 IR and OT methods, which reinforces how much of the task the labels carry.
+
+## Metadata-aggregated PCA (policy update after the sim-repo experiments)
+
+`06_aggpca.py` ports `fit_aggpca()` from guidedPLS-experiments-sim
+`src/revision/methods.R` unchanged (class means per category, present-category
+centring, per-modality Frobenius block scaling, SVD of the concatenated
+K × (p1+p2) matrix, spot projection by unit-norm loadings or least squares;
+components capped at K−1). Warping then follows the same kNN scheme as
+guided-PLS (k = 11 neighbours, unweighted mean) on the **raw** common-
+coordinate scores — no per-modality standardisation, matching how the sim
+benchmark evaluates these scores. (Check: standardising the LS scores as in
+kNNWarping changes brain mean CC only from 0.103 to 0.124 — the LS result
+below is not an artifact of this choice.)
+
+Brain: **aggregated PCA (unit) 0.350 [0.314, 0.385] is indistinguishable
+from guided-PLS 0.338 by this analysis** — the 95% CI of the paired
+difference, −0.013 [−0.034, +0.008], spans 0 at every block size. It beats the
+metadata-only baseline by +0.179 [0.147, 0.209]. The sim-repo conclusion
+("label aggregation explains most of the performance; aggregated PCA is an
+equally good, cheaper baseline") carries over to the real spatial benchmark.
+The LS variant, best in simulation, **fails here** (0.103, below the
+metadata-only baseline, −0.069 [−0.096, −0.042]): with K = 194 real
+categories the inverse-Gram projection amplifies noisy loading directions
+that the simulation's small, clean K did not expose.
 
 ## Uncertainty of the CC comparison (reviewer comment 4)
 
@@ -130,11 +159,18 @@ IR and OT methods, which reinforces how much of the task the labels carry.
   blocks); their CIs in the tables collapse to ~0 and NaN replicates are
   dropped. This is a property of those methods' outputs, already visible in
   Fig. 3E.
-- **Results:** guided-PLS mean CC 0.338 [0.312, 0.359]; all paired
-  differences vs IR (≈ +0.21), OT (≈ +0.32) and the metadata baseline
-  (+0.165) exclude 0 at every block size, two-sided bootstrap p ≤ 0.001
-  after Benjamini–Hochberg adjustment across the 14 comparisons per block
-  size (`tables/251208_bootstrap_diff_ci.csv`).
+- **What is reported:** 95% percentile CIs of each method's mean CC and of
+  the paired method differences. No p-values are reported: the ordinary
+  bootstrap distribution is centred on the observed difference, not on a
+  null hypothesis, so sign proportions from it are not null p-values. The
+  CIs are per-comparison (no multiplicity adjustment) and should be read as
+  uncertainty intervals, not as hypothesis tests.
+- **Results:** guided-PLS mean CC 0.338 [0.312, 0.359]; the 95% paired
+  block-bootstrap CIs of its differences vs IR (≈ +0.21), OT (≈ +0.32) and
+  the metadata baseline (+0.165 [0.139, 0.189]) do not span 0 at any block
+  size (`tables/251208_bootstrap_diff_ci.csv`). The one exception is
+  metadata-aggregated PCA (unit), whose difference CI spans 0
+  (see the aggregated-PCA section above).
 - **Explicit limitations:** (i) this quantifies sampling uncertainty within a
   single section pair — it says nothing about replication across sections or
   animals; the kidney dataset is the only second-tissue replication available
@@ -152,8 +188,9 @@ Same pipeline on the kidney data (12,275 source spots × 422 lipids;
 FA 22:6 × Slc27a2):
 
 - guided-PLS CC 0.780 [0.761, 0.790] > metadata-only baseline 0.631
-  [0.584, 0.659]; paired difference +0.148 [0.127, 0.178], BH p ≤ 0.001,
-  stable across the three block sizes.
+  [0.584, 0.659]; the 95% CI of the paired difference, +0.148
+  [0.127, 0.178], does not span 0, and is stable across the three block
+  sizes.
 - Class-balanced variant: 0.731 — again slightly below the original but far
   above the baseline (+0.101 [0.074, 0.135] over the baseline).
 - Only 4 categories ⇒ effective rank of C is 2.9 and contribution follows
@@ -184,6 +221,7 @@ PY=/home/koki/anaconda3/envs/pytorch/bin/python3   # any env with the libs above
 $PY reviewer_response/scripts/00_replicate_guidedpls.py 251208   # validation
 $PY reviewer_response/scripts/01_metadata_baseline.py  251208
 $PY reviewer_response/scripts/02_guidedpls_variants.py 251208
+$PY reviewer_response/scripts/06_aggpca.py             251208   # before 03
 $PY reviewer_response/scripts/03_pairwise_cc_table.py  251208
 $PY reviewer_response/scripts/04_spatial_block_bootstrap.py 251208
 $PY reviewer_response/scripts/05_figures.py 251208

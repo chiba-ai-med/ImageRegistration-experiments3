@@ -32,7 +32,8 @@ LRGW_PARAMS = ["10", "20", "30", "50"]
 IR_METHODS = ["ir_sum_rigid", "ir_sum_affine", "ir_sum_sitk_rigid",
               "ir_anat_rigid", "ir_anat_affine", "ir_anat_sitk_rigid"]
 NEW_METHODS = ["metadata_baseline", "guidedpls_classbalanced",
-               "guidedpls_coarse", "guidedpls_replication"]
+               "guidedpls_coarse", "guidedpls_replication",
+               "aggpca", "aggpca_ls"]
 
 
 def read_cc(path, method, param):
