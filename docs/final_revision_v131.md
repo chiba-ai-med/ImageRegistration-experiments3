@@ -51,7 +51,7 @@ guidedPLS v1.3.1 の数値検証そのものは `reviewer_response/v1.3.1_check/
 脳では修正後も OT は機能しない（むしろ負へ）。腎では qGW は皮質/髄質軸を
 実際に回収しており（FigS2a パネルで旧版の水平縞が消え皮質=高・髄質=低の
 構造が出現）、CC 0.475 [0.410, 0.539]。ただし metadata baseline 0.631、
-guided-PLS 0.779 より明確に下（対応差 guided-PLS − qGW = +0.303
+guided-PLS 0.779 より明確に下（対応差 guided-PLS − qGW = 観測 +0.304
 [0.233, 0.373]、CI は0を跨がない）。
 **「qGW はほぼゼロ」という記述は脳では維持、腎では撤回・修正が必要。**
 
@@ -76,7 +76,7 @@ guided-PLS 0.779 より明確に下（対応差 guided-PLS − qGW = +0.303
 
 | 手法 | mean CC [95% CI] | guided-PLS (0.338) との対応差 |
 |---|---|---|
-| aggrPCA unit（公式） | 0.297 [0.271, 0.322] | +0.040 [0.028, 0.052] → **guided-PLS が有意に上** |
+| aggrPCA unit（公式） | 0.297 [0.271, 0.322] | 観測 +0.041、CI [0.028, 0.052] → **guided-PLS が有意に上** |
 | aggrPCA LS（公式） | 0.357 [0.340, 0.374] | −0.020 [−0.042, +0.001] → **区別不能（CIが0を跨ぐ）** |
 | （参考）旧 unit 移植版 | 0.350 | −0.013 [−0.034, +0.008]（区別不能） |
 | （参考）旧 LS 移植版 | 0.103 | baseline未満 |
@@ -132,8 +132,9 @@ guided-PLS 0.779 より明確に下（対応差 guided-PLS − qGW = +0.303
 - 行順・スポット数は 04 が全手法で検査（n2 不一致は除外+表示）。
 - 腎 lrgw は既知の退化（全rankでNaN出力・非ゼロ終了）のため表では NaN の
   まま（0 に置換しない）、bootstrap からは理由表示付きで除外。
-- 脳の frlc(50)・ir_sum_sitk_rigid はほぼ定数出力で相関が未定義になる既知例
-  （README 記載済み、変更なし）。
+- frlc / lrgw の保存 cc.csv は warped.txt 再生成（2026-05）前の古い評価値
+  （2026-03）で、§10 の検証値に置換済み。ir_sum_sitk_rigid の列は数値的には
+  定数ではない（相対SD ≈ 13）が相関はほぼ 0。
 
 ## 3. 再現コマンド
 
@@ -209,9 +210,13 @@ v1.3.1 の auto も SVD を選ぶことを v1.3.1_check で確認済み）。Pyt
 pot_0.9.4 環境（POT 0.9.4 / sklearn 1.5.1 / numpy 2.0.0、qGW 検証）と
 pytorch 環境（sklearn 1.7.2 / numpy 1.26.4、集計・図）。
 bootstrap は seed 20261208、B=2000、グリッド 6/10/14（主 10×10）、全手法で
-同一ブロック再抽出（paired）。OT のパラメータは従来規則（ペア平均CC最大）を
-修正後の値で再適用: 脳 qgw 1E+11（旧 1E+10）、腎 qgw 1E+10。CI は
-「パラメータ選択後」の区間である旨をキャプションに記載すること。
+同一ブロック再抽出（paired）。OT のパラメータは従来規則（有効なペア平均CC
+最大）を検証値で再適用: 脳 qgw 1E+11（旧 1E+10）・frlc rank 20（旧 50）・
+lrgw rank 20、腎 qgw 1E+10・frlc rank 20・lrgw NA。
+**キャプションの区別**: Fig. 3b / S2b の棒は全設定×ペアのプール平均±SD
+（選択なし・bootstrap ではない）。R1/R3 の 95% CI だけが「最良設定を選択
+した後」の空間ブロック bootstrap 区間（選択の不確実性は含まない）。この
+2 種類をキャプションで混同しないこと。
 
 ## 4. テスト結果（すべて実施済み・PASS）
 
@@ -223,8 +228,8 @@ bootstrap は seed 20261208、B=2000、グリッド 6/10/14（主 10×10）、�
 | 11 腎effrank: 有効ランク=3 assert、CC=0.7788275995 と 1e-9 で一致 | PASS |
 | 保存ファイルからの独立CC再計算（qgw両組織best、腎effrank） | 一致 |
 | 00_source パネルのバイト一致（レンダラ設定の同一性確認） | 一致 |
-| 12 ingest fixture 6項目（旧版拒否・修正版通過・行無変換・ハッシュ不一致拒否・sidecar不整合拒否・二重復元の値異常検出） | 全PASS |
-| 13 bootstrap統計 合成テスト 9項目（恒等重み＝直接Pearson、重複ブロック＝明示展開、大オフセット回帰（旧式はNaN/誤り）、定数→NaN、NaN伝播、棒グラフ要約の真0/単一観測/全欠損の区別） | 全PASS |
+| 12 ingest fixture 14項目（実 ingest() 経由: 逆順列ヘッダ +1/−1、旧版拒否、役割別ハッシュ照合（取り違え・分類不能含む）、ε/use_log/row_order 厳密照合、sidecar 不整合、二重復元の限界明示、拒否時無書込） | 全PASS |
+| 13 bootstrap統計 合成テスト 22項目（恒等重み＝直接Pearson、重複ブロック＝明示展開、大オフセット回帰（旧式はNaN/誤り）、厳密定数→NA（直接・恒等・全反復・target側）、量子化列＝正確 Pearson（Fraction）一致、符号反転、反復内定数→その反復のみNA、CI半数規則(999/1000)、round_trip パース正確性、棒グラフ要約の真0/単一観測/全欠損の区別） | 全PASS |
 | 04 無再標本化照合（全手法×全グリッドでブロック統計＝直接Pearson、`{ds}_bootstrap_obs_check.csv`） | 04 再実行時に assert |
 | `git diff --check` | 問題なし |
 
@@ -276,15 +281,16 @@ baseline with —
 > therefore solver-dependent."
 
 **Results (brain):** qGW numbers change sign but not conclusion —
-> "All OT-based methods failed on the brain pair (mean CC between −0.05 and
-> 0.01 across all regularisation settings)."
+> "All OT-based methods failed on the brain pair (mean CC between −0.05
+> and +0.06 across all regularisation settings and ranks; the best value,
+> OT-FRLC at rank 20, remains far below every label-guided method)."
 and the aggregated-PCA sentence —
 > "Aggregated PCA with least-squares projection performed comparably to
 > guided-PLS (mean CC 0.358 vs 0.338): the 95% paired block-bootstrap CI
 > of the difference spans zero at the main block size (−0.042 to +0.001),
 > while at the finest block size it lies on the least-squares side
 > (−0.036 to −0.004). The unit-norm projection was lower (0.297;
-> guided-PLS − unit +0.040, CI +0.028 to +0.052 at every block size)."
+> guided-PLS − unit +0.041, CI +0.028 to +0.052 at every block size)."
 
 （注: 「statistically indistinguishable」「equivalent」「always superior」の
 類いの表現は使わない — 主グリッドでは CI が 0 を跨ぎ、14×14 では LS 側に
@@ -294,11 +300,16 @@ and the aggregated-PCA sentence —
 > "On the kidney pair, quantized GW recovered the cortico-medullary axis
 > (CC 0.475, 95% CI 0.410–0.539) but remained well below both the
 > metadata-only baseline (0.631) and guided-PLS (0.779; paired difference
-> +0.303, CI 0.233–0.373)."
+> +0.304, CI 0.233–0.373)."
 and the guided-PLS value 0.780 → 0.779 (three informative components).
 
-**Figure captions:** Fig. 3b / S2b — add "OT parameters were selected by
-mean CC; intervals are therefore post-selection." S2a — keep the LR-GW
+**Figure captions:** Fig. 3b / S2b — bars are the pooled mean ± SD over
+all parameter settings × marker pairs per method (no parameter
+selection; no error bar where only one valid value exists; NA where no
+valid value exists). The reviewer-response figures (R1/R3) instead use
+the best valid parameter per OT method and show 95% spatial
+block-bootstrap CIs — add there: "OT parameters were selected by mean
+CC; intervals are therefore post-selection." S2a — keep the LR-GW
 absence note (degenerate output, no usable warp).
 
 **Response to Reviewers（経緯メモ、回答書用）:** during revision we found and
@@ -343,7 +354,9 @@ not by the LS projection itself. We report both versions.
 
 SC（single-cell リポジトリ）の計算終了を確認した上で直列・1スレッド実行。
 
-**(a) FRLC bootstrap 異常の原因確定と修正。**
+**(a) FRLC bootstrap 異常の原因確定と修正。**（注: 本節の FRLC の
+観測値・有効反復数は §10 でさらに更新された。根本原因は stale な
+cc.csv＋量子化限界列であり、以下の数値は §10 の検証値が最終。）
 観測 CC（脳 frlc rank50 ≈ 0.0020、腎 rank20 ≈ 0.0016）に対し bootstrap
 中央値が ~2e-8 / NaN となっていた原因を切り分け:
 1. 04 の未中心化ブロック二乗和（Sx²−(Sx)²/n）が、巨大な平均＋微小変動の
@@ -400,3 +413,62 @@ FigS2a target パネルと一致、点サイズ 60。
 - スクリプト: 03/04/05、`src/render_cc_barplot.py`、
   `src/render_method_comparison.py`、08（sidecar 検出ガード）、新規
   12（ingest + fixture selftest 6項目）、13（bootstrap 統計 9項目）。
+
+## 10. 観測値の照合と stale cc.csv の発見（2026-12-22 後半・本タスク）
+
+**発見（最重要）**: frlc / lrgw の `output/{ds}/{m}/{rank}/cc.csv` は
+2026-03-16 の評価値で、warped.txt は 2026-05-28 に再生成されていた
+（FRLC gamma-retry / LR-GW 再実行）。= 保存 cc.csv は現存しない旧出力への
+評価で stale。ir / guidedpls / qgw の cc.csv は warped より新しく健全
+（qgw は 08 の再計算値で、照合で ≤4e-16 一致）。
+
+**検証（scripts/14_cc_observed_verify.py）**: 全 OT 候補について、保存
+転送値のマーカー列のみを round_trip（R strtod と同じ正確丸め）で読み、
+先頭値シフト+中心化の安定 Pearson を fsum 高精度参照と照合（全ペア
+≤1e-9 一致、`{ds}_cc_observed_check.csv` にペア別の旧値・default
+パース値・検証値・列統計を保存）。乖離段階の判定: default と round_trip
+のパース差は実在する（脳 qgw ファイルで 22万値）が、健全な列では CC に
+影響しない（≤4e-16）。stale との差はパースでも実装でもなく評価対象の
+warped が別物だったことによる。
+
+**旧→新（平均 CC、検証値）**:
+- 脳 frlc: rank10 +0.0015→−0.0016（distinct 3 値の実質定数）、
+  rank20 −0.0031→**+0.0591**（distinct 39,644、range 4e-7 の実変動）、
+  rank30 +0.0017→−0.0000（distinct 49）、rank50 +0.0020→+0.0012
+  （distinct 2）。**best は 50→20 に変更**（規則は従来どおり有効平均最大）。
+- 脳 lrgw: rank20 +0.0012→+0.0027（best は 20 のまま）。
+- 腎 frlc: rank20 +0.0016→+0.0006（best 20 のまま）; 他 rank も ~0。
+- 腎 lrgw: rank20 warped 無し、10/30/50 はヘッダのみのスタブで
+  マーカー列が無い → 全候補無効、best NA（理由は
+  `kidney_cc_observed_summary.csv`）。
+
+**下流への一元反映**: 03 が check 表の検証値を long にオーバーレイ
+（`cc_source` 列で区別、cc.csv は不変更）。04 の観測列・R1 の棒と点・
+R3 の観測差・Fig3b/S2b の frlc/lrgw 棒（render_cc_barplot が check 表を
+必須参照、stale へのフォールバック無し）がすべて同じ検証値。機械照合
+`14 --crosscheck`: 03 wide 平均 = 04 obs（脳 max 4.4e-16、腎 2.6e-13）、
+R3 の obs_diff = 観測平均の差、全手法 OK。
+
+**数値規則の統一（cc_stats.py）**: 丸め底しか変動の無い列も値は保持し、
+NA は (i) 厳密に定数（直接・恒等重み・各反復で選択ブロック内の値域が 0）
+(ii) 有効反復 < B/2 の分位点・中央値、のみ。1000/2000 で算出、999 で NA
+（手法・対応差・ペア別で共通）。腎 frlc は修正後 2000 反復有効になり
+CI [−0.004, +0.005] が出る（以前の 56 反復は旧数値規則の症状）。
+
+**主要観測差（未丸め観測平均から計算、丸めは最後）**: 脳 guided-PLS −
+unit +0.041 [0.028, 0.052]、− LS −0.020 [−0.042, +0.001]（14×14 は
+[−0.036, −0.004]）、unit − baseline +0.124、腎 guided-PLS − qGW +0.304
+[0.233, 0.373]、− baseline +0.148 [0.125, 0.179]。
+
+**qGW ingest の強化（12）**: 役割別ハッシュ照合（呼出し側が現行入力から
+独立に SHA-256 を計算; source/target をパス構造で分類し basename では
+照合しない）、ε 数値照合、use_log（脳 log / 腎 nolog）、row_order の
+厳密一致（'unrestored' の部分一致を排除）、sidecar の置換・クラスタ順
+検証、列の明示並べ替え（usecols はファイル順を返す）。selftest は実際の
+ingest() を fixture で通し（逆順列ヘッダで +1/−1 を確認）、14項目 PASS。
+二重復元はメタデータからは検出不能（myqgw 内 assert と 07 が担当）で、
+ingest は行を並べ替えないことをテストで保証。
+
+**テスト**: 13 は 22 項目 PASS（厳密定数→NA、反復内定数→その反復のみ
+NA、量子化列の正確 Pearson（Fraction）一致、CI 半数規則、round_trip
+パース正確性ほか）。§4 の表は本節の内容で部分的に更新される。

@@ -40,6 +40,9 @@ NEW_METHODS = ["metadata_baseline", "guidedpls_classbalanced",
 def read_cc(path, method, param):
     df = pd.read_csv(path, header=None, sep=r"\s+", engine="python")
     df.columns = ["source_marker"] + TARGETS
+    # cc.csv rownames carry literal quotes ("HexCer.36.1.O2.1"); strip
+    # them so marker names are uniform across all tables
+    df["source_marker"] = df["source_marker"].astype(str).str.strip('"')
     long = df.melt(id_vars="source_marker", var_name="target_marker",
                    value_name="cc")
     long.insert(0, "method", method)
@@ -78,6 +81,32 @@ def main():
         if f.exists():
             rows.append(read_cc(f, m, ""))
     long = pd.concat(rows, ignore_index=True)
+
+    # Overlay the VERIFIED observed values (14_cc_observed_verify.py:
+    # round-trip parsing + numerically stable Pearson, cross-checked
+    # against an fsum high-precision reference) for every OT candidate
+    # present in the check table, so that this table, 04's observed
+    # columns and the R1/R3 figures all carry the same number per
+    # (method, parameter, pair). The stored cc.csv files are NOT touched;
+    # old-vs-new differences live in {ds}_cc_observed_check.csv.
+    long["cc_source"] = "cc.csv"
+    chk_path = TABLES / f"{DATASET}_cc_observed_check.csv"
+    if chk_path.exists():
+        chk = pd.read_csv(chk_path, dtype={"parameter": str})
+        vmap = {(r["method"], r["parameter"], r["source_marker"],
+                 r["target_marker"]): r["cc_roundtrip"]
+                for _, r in chk.iterrows()}
+        key = list(zip(long["method"], long["parameter"].astype(str),
+                       long["source_marker"], long["target_marker"]))
+        hit = [k in vmap for k in key]
+        long.loc[hit, "cc"] = [vmap[k] for k, h in zip(key, hit) if h]
+        long.loc[hit, "cc_source"] = "verified_recompute"
+        n_rep = int(np.sum(hit))
+        print(f"overlaid {n_rep} verified observed values from "
+              f"{chk_path.name}")
+    else:
+        print(f"note: {chk_path.name} not found — OT values are the "
+              "stored cc.csv ones (run 14_cc_observed_verify.py first)")
     long.to_csv(TABLES / f"{DATASET}_cc_per_pair_long.csv", index=False)
 
     # best parameter per OT method by mean cc (documented choice for the

@@ -117,6 +117,116 @@ check("T5 NaN input -> NaN for that pair, other pair unaffected",
       np.isnan(got5[0, 0]) and np.isclose(got5[1, 0], want[1, 0],
                                           atol=1e-12))
 
+# ---- T7: an exactly constant column is NA everywhere, never a rounding
+# artifact (direct, identity weights, resampled replicates; both sides)
+import cc_stats
+n7 = 177369
+A7 = np.column_stack([np.full(n7, 0.1), np.arange(n7, dtype=float)])
+T7 = np.arange(n7, dtype=float)[:, None]
+ids7 = np.arange(n7) % 91
+obs7 = cc_stats.stable_pearson(A7, T7)
+one7 = bb.bootstrap_cc(A7, T7, ids7, 91, 1, W=np.ones((1, 91)))[0]
+W7 = np.random.default_rng(7).multinomial(91, np.full(91, 1 / 91), size=8
+                                          ).astype(float)
+rep7 = bb.bootstrap_cc(A7, T7, ids7, 91, 8, W=W7)
+check("T7a constant source column: direct NA, increasing column +1",
+      np.isnan(obs7[0, 0]) and np.isclose(obs7[1, 0], 1.0))
+check("T7b constant column: identity weights NA, increasing +1",
+      np.isnan(one7[0, 0]) and np.isclose(one7[1, 0], 1.0))
+check("T7c constant column: NA in every resampled replicate",
+      np.isnan(rep7[:, 0, 0]).all() and np.isfinite(rep7[:, 1, 0]).all())
+Tc7 = np.full((n7, 1), 0.1)
+check("T7d constant TARGET column: NA on direct and identity",
+      np.isnan(cc_stats.stable_pearson(A7[:, [1]], Tc7)[0, 0])
+      and np.isnan(bb.bootstrap_cc(A7[:, [1]], Tc7, ids7, 91, 1,
+                                   W=np.ones((1, 91)))[0, 0, 0]))
+
+# ---- T8: tiny variance on a large offset is NOT discarded — it must match
+# the EXACT Pearson of the stored float64 values (Fraction arithmetic)
+import math
+from fractions import Fraction
+
+
+def exact_pearson(x, y):
+    """Exact rational Pearson of the stored float64 values; only the final
+    division/sqrt is done in float (relative error ~1e-16)."""
+    fx = [Fraction(float(v)) for v in x]
+    fy = [Fraction(float(v)) for v in y]
+    nn = len(fx)
+    mx = sum(fx) / nn; my = sum(fy) / nn
+    xc = [v - mx for v in fx]; yc = [v - my for v in fy]
+    vx = sum(v * v for v in xc); vy = sum(v * v for v in yc)
+    if vx == 0 or vy == 0:
+        return float("nan")
+    num = sum(a * b for a, b in zip(xc, yc))
+    return float(num) / math.sqrt(float(vx) * float(vy))
+rng8 = np.random.default_rng(42)
+y8 = rng8.standard_normal(240)
+A8 = np.column_stack([y8, 0.1 + 1e-16 * y8])
+T8 = y8[:, None]
+ids8 = np.arange(240) % 12
+want8 = exact_pearson(A8[:, 1], y8)          # exact, on stored floats
+obs8 = cc_stats.stable_pearson(A8, T8)
+one8 = bb.bootstrap_cc(A8, T8, ids8, 12, 1, W=np.ones((1, 12)))[0]
+check(f"T8a quantised column kept, matches exact Pearson ({want8:.6f})",
+      np.isfinite(want8) and abs(obs8[1, 0] - want8) < 1e-9
+      and abs(one8[1, 0] - want8) < 1e-9)
+check("T8b fsum reference agrees with exact Fraction Pearson",
+      abs(cc_stats.fsum_pearson(A8[:, 1], y8) - want8) < 1e-12)
+check("T8c sign reversal reproduced exactly",
+      np.isclose(cc_stats.stable_pearson(-A8[:, [0]], T8)[0, 0], -1.0))
+A8n = A8.copy(); A8n[5, 0] = np.nan
+obs8n = cc_stats.stable_pearson(A8n, T8)
+check("T8d NaN mixed in -> that pair NA, quantised pair unaffected",
+      np.isnan(obs8n[0, 0]) and abs(obs8n[1, 0] - want8) < 1e-9)
+
+# ---- T9: constant only under resampling -> NA for that replicate only,
+# and no fake positive variance from duplicated blocks
+rng9 = np.random.default_rng(9)
+ids9 = np.arange(40) // 10                    # 4 blocks of 10
+col9 = np.where(ids9 == 0, rng9.standard_normal(40), 5.0)
+A9 = np.column_stack([col9])
+T9 = rng9.standard_normal((40, 1))
+W9 = np.array([[0., 2., 1., 1.],              # only constant blocks
+               [1., 1., 1., 1.]])             # includes the varying block
+r9 = bb.bootstrap_cc(A9, T9, ids9, 4, 2, W=W9)
+rows9 = np.concatenate([np.repeat(np.flatnonzero(ids9 == b), int(W9[1, b]))
+                        for b in range(4)])
+want9 = direct_pearson(col9[rows9], T9[rows9, 0])
+check("T9a replicate with only constant blocks -> NA (no fake variance)",
+      np.isnan(r9[0, 0, 0]))
+check("T9b replicate including variation matches expanded direct Pearson",
+      np.isclose(r9[1, 0, 0], want9, atol=1e-10))
+
+# ---- T10: unified CI rule — fewer than half valid -> quantiles AND
+# median NA; exactly half -> computed; n_valid reported
+x10 = np.concatenate([np.random.default_rng(10).standard_normal(999),
+                      np.full(1001, np.nan)])
+lo, med, hi, nv = cc_stats.ci_from_reps(x10, 2000)
+check("T10a 999/2000 valid -> lo/med/hi all NA, n_valid=999",
+      np.isnan(lo) and np.isnan(med) and np.isnan(hi) and nv == 999)
+x10b = np.concatenate([np.random.default_rng(11).standard_normal(1000),
+                       np.full(1000, np.nan)])
+lo, med, hi, nv = cc_stats.ci_from_reps(x10b, 2000)
+check("T10b 1000/2000 valid -> CI computed, n_valid=1000",
+      np.isfinite([lo, med, hi]).all() and nv == 1000)
+
+# ---- T11: CSV round-trip parsing returns the exact float64 of the
+# printed decimals (parity with R's strtod)
+import tempfile, os
+vals11 = [0.1 + 1e-16 * k for k in range(-3, 4)] + [4.670686573829103]
+with tempfile.TemporaryDirectory() as td:
+    p11 = os.path.join(td, "x.csv")
+    with open(p11, "w") as fh:
+        fh.write("v\n")
+        for v in vals11:
+            fh.write(f"{v:.17g}\n")           # more digits than shortest
+    import pandas as pd
+    rt = pd.read_csv(p11, float_precision="round_trip")["v"].to_numpy()
+    want11 = np.array([float(f"{v:.17g}") for v in vals11])
+    check("T11 round_trip parse == correctly rounded float64 of the text",
+          np.array_equal(rt, want11))
+
 # ---- T6: bar-plot summary distinguishes true-0 / single-obs / all-missing
 import importlib.util
 _spec = importlib.util.spec_from_file_location(

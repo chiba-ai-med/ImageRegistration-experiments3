@@ -3,29 +3,40 @@
 Provenance rules (enforced, never guessed):
 - A directory WITH plan.pkl.meta.json + plan.pkl.sidecar.npz is a post-fix
   output: its warped.txt rows are already in the original target order.
-  This script verifies the sidecar (row-order statement in the metadata,
-  target_order is a full permutation and equals the canonical
-  concatenation of part2, row count matches) and optionally the recorded
-  input hashes, then extracts the marker columns AS THEY ARE — it never
-  re-applies the restoration — and writes the same downstream files as
-  08_qgw_verify_fix.py (warped_markers.txt / cc.csv / meta.json under
-  reviewer_response/output/{ds}/qgw_fixed/{eps}/).
+  Verification covers, against values obtained INDEPENDENTLY by the
+  caller (never taken from the metadata itself):
+    * SHA-256 of the current source and target input CSVs, matched BY
+      ROLE — a metadata key is classified as source/target from its path
+      structure, so two files that are both named all_exp.csv can never
+      be confused, and swapped hashes are rejected;
+    * the requested epsilon (numeric comparison) and the dataset's
+      use_log flag (brain 'log', kidney 'nolog', from workflow/ot.smk);
+    * n_clusters, part1/part2 lengths and label ranges, target_order a
+      full permutation equal to the canonical cluster concatenation;
+    * row_order must EQUAL the canonical string written by myqgw.py —
+      substring matching would accept 'unrestored'.
+  Only then are the marker columns extracted AS THEY ARE (restoration is
+  never re-applied) and written in the same downstream format as
+  08_qgw_verify_fix.py (warped_markers.txt / cc.csv / meta.json). Nothing
+  is written if any check fails.
 - A directory WITHOUT the sidecar is a legacy output and is refused here:
   it must go through the verified legacy path (08_qgw_verify_fix.py),
   which in turn refuses post-fix outputs. Between the two guards, neither
   an un-restored nor a doubly-restored matrix can reach the downstream
-  tables.
+  tables. (A value-level corruption that leaves consistent metadata —
+  e.g. a matrix permuted twice before saving — is NOT detectable here;
+  that is guarded inside myqgw.py itself and by 07_qgw_roworder_test.py.)
 
 Usage:
   python3 reviewer_response/scripts/12_qgw_ingest_fixed.py --selftest
   python3 reviewer_response/scripts/12_qgw_ingest_fixed.py <ds> <epsilon>
-     (real-data mode reads only the marker columns of the target CSV;
-      run it serially after heavy jobs are allowed)
+     (real-data mode reads only the marker columns; run it serially)
 """
+import hashlib
 import json
 import sys
 import tempfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import numpy as np
 import pandas as pd
@@ -33,13 +44,27 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from importlib import import_module
 rep = import_module("00_replicate_guidedpls")
+import cc_stats
 
 ROOT = Path(__file__).resolve().parents[2]
 N_CLUSTERS = 30
+CANON_ROW_ORDER = "warped rows restored to original target order"
+USE_LOG = {"251208": "log", "kidney": "nolog"}   # workflow/ot.smk LOG_FLAG
 
 
 class ProvenanceError(RuntimeError):
     pass
+
+
+def sha256_file(path, chunk=1 << 22):
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        while True:
+            b = fh.read(chunk)
+            if not b:
+                break
+            h.update(b)
+    return h.hexdigest()
 
 
 def canonical_target_order(part2, n_clusters):
@@ -47,9 +72,25 @@ def canonical_target_order(part2, n_clusters):
                            for j in range(n_clusters)])
 
 
-def verify_fixed_dir(d, n_clusters=N_CLUSTERS, expect_hashes=None):
+def _role_of(path_str):
+    """Classify a metadata input path as 'source' or 'target' from its
+    path components (basenames alone are ambiguous: both are all_exp.csv).
+    Returns None if the role cannot be determined unambiguously."""
+    parts = [p.lower() for p in PurePosixPath(str(path_str).replace(
+        "\\", "/")).parts]
+    is_src = "source" in parts
+    is_tgt = "target" in parts
+    if is_src == is_tgt:                      # neither, or both
+        return None
+    return "source" if is_src else "target"
+
+
+def verify_fixed_dir(d, n_clusters=N_CLUSTERS, expect_hashes=None,
+                     expect_epsilon=None, expect_use_log=None):
     """Return (sidecar, meta) if `d` is a consistent post-fix output.
-    Raises ProvenanceError otherwise (including for legacy outputs)."""
+    expect_hashes: {'source': sha256, 'target': sha256} computed by the
+    caller from the current input files. Raises ProvenanceError on any
+    missing or failed check (including for legacy outputs)."""
     d = Path(d)
     meta_p = d / "plan.pkl.meta.json"
     side_p = d / "plan.pkl.sidecar.npz"
@@ -59,13 +100,65 @@ def verify_fixed_dir(d, n_clusters=N_CLUSTERS, expect_hashes=None):
             "warped rows are in cluster-concatenated order. Use the "
             "verified legacy path (08_qgw_verify_fix.py), not this script.")
     meta = json.loads(meta_p.read_text())
-    if "restored" not in str(meta.get("row_order", "")):
+
+    if meta.get("row_order") != CANON_ROW_ORDER:
         raise ProvenanceError(
-            f"{d}: metadata does not state that rows were restored "
-            f"(row_order={meta.get('row_order')!r}); refusing to guess.")
+            f"{d}: row_order is {meta.get('row_order')!r}, expected exactly "
+            f"{CANON_ROW_ORDER!r}; refusing to guess the row order.")
+    if int(meta.get("n_clusters", -1)) != n_clusters:
+        raise ProvenanceError(
+            f"{d}: n_clusters {meta.get('n_clusters')!r} != {n_clusters}")
+    if expect_epsilon is not None:
+        got = meta.get("epsilon")
+        if got is None or float(got) != float(expect_epsilon):
+            raise ProvenanceError(
+                f"{d}: epsilon {got!r} does not equal the requested "
+                f"{expect_epsilon!r}")
+    if expect_use_log is not None:
+        if meta.get("use_log") != expect_use_log:
+            raise ProvenanceError(
+                f"{d}: use_log {meta.get('use_log')!r} != expected "
+                f"{expect_use_log!r} for this dataset")
+
+    if expect_hashes is not None:
+        rec = meta.get("input_sha256")
+        if not isinstance(rec, dict) or len(rec) != 2:
+            raise ProvenanceError(
+                f"{d}: metadata lacks the two input_sha256 entries")
+        by_role = {}
+        for k, v in rec.items():
+            role = _role_of(k)
+            if role is None:
+                raise ProvenanceError(
+                    f"{d}: cannot classify recorded input path {k!r} as "
+                    "source or target; refusing to match by basename")
+            if role in by_role:
+                raise ProvenanceError(
+                    f"{d}: two recorded inputs classify as {role!r}")
+            by_role[role] = v
+        for role in ("source", "target"):
+            if role not in by_role:
+                raise ProvenanceError(f"{d}: no recorded {role} input")
+            if role not in expect_hashes:
+                raise ProvenanceError(f"caller gave no expected {role} hash")
+            if by_role[role] != expect_hashes[role]:
+                raise ProvenanceError(
+                    f"{d}: recorded {role} input hash differs from the "
+                    "current data — outputs belong to different inputs")
+
     sc = np.load(side_p)
-    part2 = sc["part2"]
-    order = sc["target_order"]
+    for key in ("part1", "part2", "target_order"):
+        if key not in sc:
+            raise ProvenanceError(f"{d}: sidecar lacks {key!r}")
+    part1 = np.asarray(sc["part1"])
+    part2 = np.asarray(sc["part2"])
+    for name, part in (("part1", part1), ("part2", part2)):
+        if part.ndim != 1 or part.shape[0] < 1:
+            raise ProvenanceError(f"{d}: {name} is empty or not 1-D")
+        if part.min() < 0 or part.max() >= n_clusters:
+            raise ProvenanceError(
+                f"{d}: {name} labels outside [0, {n_clusters})")
+    order = np.asarray(sc["target_order"])
     n2 = part2.shape[0]
     if not np.array_equal(np.sort(order), np.arange(n2)):
         raise ProvenanceError(f"{d}: target_order is not a permutation")
@@ -73,42 +166,43 @@ def verify_fixed_dir(d, n_clusters=N_CLUSTERS, expect_hashes=None):
         raise ProvenanceError(
             f"{d}: target_order does not match the canonical cluster "
             "concatenation of part2 — sidecar and plan may be mismatched")
-    if expect_hashes is not None:
-        got = meta.get("input_sha256", {})
-        for k, v in expect_hashes.items():
-            if got.get(k) != v:
-                raise ProvenanceError(
-                    f"{d}: recorded input hash for {k} differs from the "
-                    "current data — outputs belong to different inputs")
     return sc, meta
 
 
-def ingest(ds, eps, src_dir=None, out_base=None, n_clusters=N_CLUSTERS):
-    """Real-data mode: verify + convert one condition. Heavy only in the
-    target-marker read; warped rows are used as-is (no re-restoration)."""
-    src_dir = Path(src_dir or ROOT / "output" / ds / "qgw" / eps)
+def ingest(ds, eps, src_dir=None, out_base=None, data_dir=None,
+           markers=None, n_clusters=N_CLUSTERS, use_log=None):
+    """Verify + convert one post-fix condition. The warped rows are used
+    exactly as stored (no re-restoration). Nothing is written unless every
+    provenance check passes."""
+    src_dir = Path(src_dir or ROOT / "output" / ds / "qgw" / str(eps))
     out_base = Path(out_base or ROOT / "reviewer_response" / "output" / ds
                     / "qgw_fixed")
-    sc, meta = verify_fixed_dir(src_dir, n_clusters)
-    mk = rep.MARKERS[ds]
-    warped = pd.read_csv(src_dir / "warped.txt")
-    if len(warped) != sc["part2"].shape[0]:
+    data_dir = Path(data_dir or ROOT / "data" / ds)
+    mk = markers or rep.MARKERS[ds]
+    if use_log is None:
+        use_log = USE_LOG.get(ds)
+
+    src_csv = data_dir / "source" / "all_exp.csv"
+    tgt_csv = data_dir / "target" / "all_exp.csv"
+    expect = {"source": sha256_file(src_csv), "target": sha256_file(tgt_csv)}
+    sc, meta = verify_fixed_dir(src_dir, n_clusters, expect_hashes=expect,
+                                expect_epsilon=float(str(eps)),
+                                expect_use_log=use_log)
+
+    W = cc_stats.read_cols_roundtrip(src_dir / "warped.txt", mk["source"],
+                                     rep.r_make_names)
+    if W.shape[0] != sc["part2"].shape[0]:
         raise ProvenanceError(
-            f"{src_dir}: warped rows {len(warped)} != n2 "
+            f"{src_dir}: warped rows {W.shape[0]} != n2 "
             f"{sc['part2'].shape[0]}")
-    rcols = rep.r_make_names(list(warped.columns))
-    name_map = dict(zip(rcols, warped.columns))
-    W = warped[[name_map[m] for m in mk["source"]]].to_numpy(float)
-    thdr = pd.read_csv(ROOT / "data" / ds / "target" / "all_exp.csv",
-                       nrows=0)
-    tmap = dict(zip(rep.r_make_names(list(thdr.columns)), thdr.columns))
-    T = pd.read_csv(ROOT / "data" / ds / "target" / "all_exp.csv",
-                    usecols=[tmap[m] for m in mk["target"]]).to_numpy(float)
-    cc = np.empty((W.shape[1], T.shape[1]))
-    for a in range(W.shape[1]):
-        for b in range(T.shape[1]):
-            cc[a, b] = np.corrcoef(W[:, a], T[:, b])[0, 1]
-    d_new = out_base / eps
+    T = cc_stats.read_cols_roundtrip(tgt_csv, mk["target"],
+                                     rep.r_make_names)
+    if T.shape[0] != W.shape[0]:
+        raise ProvenanceError(
+            f"{tgt_csv}: {T.shape[0]} target rows != {W.shape[0]} warped")
+    cc = cc_stats.stable_pearson(W, T)        # len(src) x len(tgt), ordered
+
+    d_new = out_base / str(eps)
     d_new.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(W, columns=mk["source"]).to_csv(
         d_new / "warped_markers.txt", index=False)
@@ -121,20 +215,26 @@ def ingest(ds, eps, src_dir=None, out_base=None, n_clusters=N_CLUSTERS):
                    "source_dir": str(src_dir),
                    "restoration": "none (rows already in original order "
                                   "per verified sidecar)",
-                   "source_meta": meta, "mean_cc": float(cc.mean())}, fh,
-                  indent=1)
-    print(f"ingested {src_dir} -> {d_new} (mean cc {cc.mean():+.4f})")
+                   "input_sha256_verified": expect,
+                   "source_meta": meta,
+                   "mean_cc": float(np.nanmean(cc))}, fh, indent=1)
+    print(f"ingested {src_dir} -> {d_new} (mean cc {np.nanmean(cc):+.4f})")
     return cc
 
 
 # --------------------------------------------------------------------------
 def selftest():
     rng = np.random.default_rng(3)
-    n2, ncl = 8, 3
+    ncl = 3
     part2 = np.array([2, 0, 1, 0, 2, 1, 0, 1])
+    n2 = part2.shape[0]
     order = canonical_target_order(part2, ncl)
-    truth = rng.normal(size=(n2, 2))              # restored (original order)
-    legacy = truth[order, :]                      # cluster-concatenated
+    mk = {"source": ["A", "B"], "target": ["G1", "G2"]}
+    g1 = rng.normal(size=n2)
+    g2 = rng.normal(size=n2)
+    # truth in ORIGINAL row order: A == G1 (corr +1), B == -G2 (corr -1)
+    truth = np.column_stack([g1, -g2])
+    legacy = truth[order, :]                  # cluster-concatenated
     failures = []
 
     def check(name, cond):
@@ -142,66 +242,151 @@ def selftest():
         if not cond:
             failures.append(name)
 
-    def make_dir(tmp, kind):
-        d = Path(tmp) / kind
+    def expect_error(name, fn, needle=""):
+        try:
+            fn()
+            check(name, False)
+        except ProvenanceError as e:
+            check(name, needle in str(e))
+
+    def write_inputs(tmp):
+        data = Path(tmp) / "data"
+        (data / "source").mkdir(parents=True)
+        (data / "target").mkdir(parents=True)
+        pd.DataFrame({"A": rng.normal(size=5), "B": rng.normal(size=5)}
+                     ).to_csv(data / "source" / "all_exp.csv", index=False)
+        # target CSV columns deliberately in REVERSED order (G2 first):
+        # read_cols_roundtrip must reorder to mk['target'] = [G1, G2]
+        pd.DataFrame({"G2": g2, "G1": g1}).to_csv(
+            data / "target" / "all_exp.csv", index=False)
+        return data
+
+    def make_meta(data, **over):
+        m = {"input_sha256": {
+                str(data / "source" / "all_exp.csv"):
+                    sha256_file(data / "source" / "all_exp.csv"),
+                str(data / "target" / "all_exp.csv"):
+                    sha256_file(data / "target" / "all_exp.csv")},
+             "epsilon": 1e10, "use_log": "log", "n_clusters": ncl,
+             "row_order": CANON_ROW_ORDER}
+        m.update(over)
+        return m
+
+    def make_dir(tmp, name, warped, meta, sidecar=True, order_arr=None):
+        d = Path(tmp) / name
         d.mkdir()
-        meta = {"row_order": "warped rows restored to original target order",
-                "input_sha256": {"src.csv": "aaa", "tgt.csv": "bbb"}}
-        if kind == "legacy":
-            pd.DataFrame(legacy).to_csv(d / "warped.txt", index=False)
-            return d                              # no sidecar on purpose
-        if kind == "fixed":
-            w = truth
-        elif kind == "double":                    # restored twice by mistake
-            w = np.empty_like(truth)
-            w[order, :] = truth
-        pd.DataFrame(w).to_csv(d / "warped.txt", index=False)
-        np.savez(d / "plan.pkl.sidecar.npz", part1=part2, part2=part2,
-                 target_order=order)
-        (d / "plan.pkl.meta.json").write_text(json.dumps(meta))
+        pd.DataFrame(warped, columns=mk["source"]).to_csv(
+            d / "warped.txt", index=False)
+        if sidecar:
+            np.savez(d / "plan.pkl.sidecar.npz", part1=part2, part2=part2,
+                     target_order=order if order_arr is None else order_arr)
+        if meta is not None:
+            (d / "plan.pkl.meta.json").write_text(json.dumps(meta))
         return d
 
     with tempfile.TemporaryDirectory() as tmp:
-        # (a) legacy output: refused with a pointer to the legacy path
+        data = write_inputs(tmp)
+        out = Path(tmp) / "out"
+
+        def run(d, eps=1e10, use_log="log", ddir=data, out_base=None):
+            return ingest("selftest", eps, src_dir=d,
+                          out_base=out_base or out, data_dir=ddir,
+                          markers=mk, n_clusters=ncl, use_log=use_log)
+
+        # (a) correct post-fix output: full end-to-end ingest
+        d_ok = make_dir(tmp, "fixed", truth, make_meta(data))
+        cc = run(d_ok)
+        check("T1a end-to-end ingest: corr(A,G1)=+1 and corr(B,G2)=-1 "
+              "despite reversed target CSV column order",
+              np.isclose(cc[0, 0], 1.0) and np.isclose(cc[1, 1], -1.0))
+        got = pd.read_csv(out / str(1e10) / "warped_markers.txt")
+        check("T1b ingest keeps rows as-is (no re-permutation)",
+              np.allclose(got.to_numpy(), truth)
+              and list(got.columns) == mk["source"])
+
+        # (b) wrong input hash (role-aware): refused before writing
+        d_bad = make_dir(tmp, "hash", truth, make_meta(
+            data, input_sha256={
+                str(data / "source" / "all_exp.csv"): "0" * 64,
+                str(data / "target" / "all_exp.csv"):
+                    sha256_file(data / "target" / "all_exp.csv")}))
+        expect_error("T2a wrong source hash refused", lambda: run(d_bad),
+                     "source input hash differs")
+        # swapped roles: the source-path key carries the target's hash
+        d_swap = make_dir(tmp, "swap", truth, make_meta(
+            data, input_sha256={
+                str(data / "source" / "all_exp.csv"):
+                    sha256_file(data / "target" / "all_exp.csv"),
+                str(data / "target" / "all_exp.csv"):
+                    sha256_file(data / "source" / "all_exp.csv")}))
+        expect_error("T2b swapped source/target hashes refused",
+                     lambda: run(d_swap), "hash differs")
+        # unclassifiable path: neither 'source' nor 'target' component
+        d_amb = make_dir(tmp, "amb", truth, make_meta(
+            data, input_sha256={
+                str(Path(tmp) / "x" / "all_exp.csv"): "1" * 64,
+                str(data / "target" / "all_exp.csv"):
+                    sha256_file(data / "target" / "all_exp.csv")}))
+        expect_error("T2c unclassifiable recorded path refused",
+                     lambda: run(d_amb), "classify")
+
+        # (c) epsilon mismatch (numeric comparison)
+        d_eps = make_dir(tmp, "eps", truth, make_meta(data, epsilon=1e11))
+        expect_error("T3 epsilon mismatch refused",
+                     lambda: run(d_eps, eps=1e10), "epsilon")
+
+        # (d) use_log mismatch
+        d_log = make_dir(tmp, "log", truth, make_meta(data, use_log="nolog"))
+        expect_error("T4 use_log mismatch refused", lambda: run(d_log),
+                     "use_log")
+
+        # (e) row_order must match EXACTLY — 'unrestored' contains the
+        # substring 'restored' and must still be refused
+        d_row = make_dir(tmp, "row", legacy, make_meta(
+            data, row_order="warped rows unrestored to original target "
+                            "order"))
+        expect_error("T5 'unrestored' row_order refused (no substring "
+                     "match)", lambda: run(d_row), "row_order")
+
+        # (f) corrupted sidecar: target_order not the canonical order
+        d_sc = make_dir(tmp, "sc", truth, make_meta(data),
+                        order_arr=np.argsort(order))
+        expect_error("T6a corrupted sidecar (wrong permutation) refused",
+                     lambda: run(d_sc), "canonical")
+        d_sc2 = make_dir(tmp, "sc2", truth, make_meta(data),
+                         order_arr=order[:-1])
+        expect_error("T6b truncated target_order refused",
+                     lambda: run(d_sc2), "permutation")
+
+        # (g) legacy output (no sidecar): routed to 08
+        d_leg = make_dir(tmp, "legacy", legacy, None, sidecar=False)
+        expect_error("T7 legacy dir refused with pointer to 08",
+                     lambda: run(d_leg), "LEGACY")
+
+        # (h) double restoration leaves consistent metadata: the value-
+        # level corruption is NOT detectable from metadata (documented;
+        # guarded in myqgw.py / 07 tests) — but ingest never permutes
+        dbl = np.empty_like(truth)
+        dbl[order, :] = truth
+        d_dbl = make_dir(tmp, "double", dbl, make_meta(data))
+        cc_dbl = run(d_dbl)
+        got_dbl = pd.read_csv(out / str(1e10) / "warped_markers.txt")
+        check("T8a double-restored input passes metadata checks "
+              "(documented limitation); rows pass through unchanged",
+              np.allclose(got_dbl.to_numpy(), dbl))
+        check("T8b double-restored values are detectably wrong at the "
+              "value level (corr != +1/-1)",
+              not (np.isclose(cc_dbl[0, 0], 1.0)
+                   and np.isclose(cc_dbl[1, 1], -1.0)))
+
+        # (i) a refused ingest against a fresh output dir writes nothing
+        out2 = Path(tmp) / "out2"
         try:
-            verify_fixed_dir(make_dir(tmp, "legacy"), ncl)
-            check("T1 legacy dir refused", False)
-        except ProvenanceError as e:
-            check("T1 legacy dir refused", "LEGACY" in str(e))
-        # (b) fixed output: verified; marker values pass through unchanged
-        d = make_dir(tmp, "fixed")
-        sc, meta = verify_fixed_dir(d, ncl)
-        got = pd.read_csv(d / "warped.txt").to_numpy()
-        check("T2a fixed dir verified", np.array_equal(sc["target_order"],
-                                                       order))
-        check("T2b ingest keeps rows as-is (no re-permutation)",
-              np.allclose(got, truth))
-        # hash verification
-        try:
-            verify_fixed_dir(d, ncl, expect_hashes={"src.csv": "WRONG"})
-            check("T2c wrong input hash refused", False)
+            run(d_bad, out_base=out2)
         except ProvenanceError:
-            check("T2c wrong input hash refused", True)
-        # (c) mismatched sidecar: refused
-        d = Path(tmp) / "mismatch"; d.mkdir()
-        pd.DataFrame(truth).to_csv(d / "warped.txt", index=False)
-        np.savez(d / "plan.pkl.sidecar.npz", part1=part2, part2=part2,
-                 target_order=np.argsort(order))   # a different permutation
-        (d / "plan.pkl.meta.json").write_text(json.dumps(
-            {"row_order": "warped rows restored to original target order"}))
-        try:
-            verify_fixed_dir(d, ncl)
-            check("T3 mismatched sidecar refused", False)
-        except ProvenanceError:
-            check("T3 mismatched sidecar refused", True)
-        # (d) double restoration corrupts values — and the guard chain
-        # prevents it: ingest never permutes (T2b) and the legacy path
-        # (08) aborts on any dir that has a sidecar, so a fixed output can
-        # never be restored a second time
-        d = make_dir(tmp, "double")
-        w = pd.read_csv(d / "warped.txt").to_numpy()
-        check("T4 double-restored values are detectably wrong",
-              not np.allclose(w, truth))
+            pass
+        check("T9 refused ingest writes no files",
+              not out2.exists() or not any(out2.rglob("*")))
 
     print()
     if failures:

@@ -65,6 +65,24 @@ QGW_FIXED = "reviewer_response/output/{dataset}/qgw_fixed/{p}/cc.csv"
 # see reviewer_response/scripts/11_guidedpls_effrank.R); brain is unchanged.
 GUIDEDPLS_EFFRANK = \
     "reviewer_response/output/kidney/guidedpls_effrank/cc.csv"
+# FRLC / LR-GW: the stored cc.csv files (2026-03) predate the regenerated
+# warped.txt files (2026-05) and are stale. The verified observed values
+# recomputed from the stored transfer values live in
+# reviewer_response/tables/{ds}_cc_observed_check.csv
+# (14_cc_observed_verify.py) and are REQUIRED here — no fallback to the
+# stale files.
+OBSERVED_CHECK = "reviewer_response/tables/{dataset}_cc_observed_check.csv"
+
+
+def _verified_cc(dataset, method, param):
+    chk = pd.read_csv(OBSERVED_CHECK.format(dataset=dataset),
+                      dtype={"parameter": str})
+    sub = chk[(chk.method == method) & (chk.parameter == str(param))]
+    if len(sub) == 0:
+        # candidate with no usable stored output (e.g. kidney LR-GW):
+        # contributes no values, never a fabricated 0
+        return np.array([], dtype=float)
+    return sub["cc_roundtrip"].to_numpy(dtype=float)
 
 
 def _collect(dataset):
@@ -73,11 +91,9 @@ def _collect(dataset):
         out.setdefault("qgw", []).extend(
             _read_cc(QGW_FIXED.format(dataset=dataset, p=p)))
     for p in FRLC_PARAMS:
-        out.setdefault("frlc", []).extend(
-            _read_cc(f"output/{dataset}/frlc/{p}/cc.csv"))
+        out.setdefault("frlc", []).extend(_verified_cc(dataset, "frlc", p))
     for p in LRGW_PARAMS:
-        out.setdefault("lrgw", []).extend(
-            _read_cc(f"output/{dataset}/lrgw/{p}/cc.csv"))
+        out.setdefault("lrgw", []).extend(_verified_cc(dataset, "lrgw", p))
     for m in METHODS:
         if m in ("qgw", "frlc", "lrgw"):
             continue

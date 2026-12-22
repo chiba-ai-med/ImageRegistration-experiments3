@@ -62,7 +62,7 @@ Each repo summarizes its own results in isolation; results are merged in the fin
 
 ## Benchmark results summary
 
-OT results after the 2026-12 qGW row-order fix (`src/myqgw.py` used to save warped rows in cluster-concatenated target order; corrected outputs live in `reviewer_response/output/{ds}/qgw_fixed/`): on **brain**, all OT methods (qGW, FRLC, LR-GW) still give CC ≈ 0 and do not work at this scale / modality gap; on **kidney**, corrected qGW reaches CC ≈ 0.47 — real but still well below the metadata baseline (0.63) and GuidedPLS (0.78). **GuidedPLS remains the only method with strong alignment on both tissues.** Plots/outputs from failed OT methods are retained for the negative-result comparison in the paper.
+OT results after the 2026-12 corrections (qGW row-order fix in `src/myqgw.py`, corrected outputs in `reviewer_response/output/{ds}/qgw_fixed/`; FRLC/LR-GW cc.csv were stale — evaluated against pre-rerun outputs — and were re-verified from the stored warped values, `reviewer_response/scripts/14_cc_observed_verify.py`): on **brain**, no OT method gives a useful CC (qGW ≈ −0.03, FRLC best rank 20 ≈ 0.06, LR-GW ≈ 0.00, vs guided-PLS 0.34); on **kidney**, corrected qGW reaches CC ≈ 0.47 — real but well below the metadata baseline (0.63) and guided-PLS (0.78). **No IR/OT method is competitive on either tissue; the label-guided methods (guided-PLS and official `aggrPCA`) are, with guided-PLS best or on par.** Plots/outputs from failed OT methods are retained for the negative-result comparison in the paper.
 
 Notes on the failed methods (for reference, not to revisit):
 - **qGW**: quantized GW, runs at scale but CC ≈ 0

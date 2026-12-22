@@ -38,6 +38,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from importlib import import_module
 rep = import_module("00_replicate_guidedpls")
+import cc_stats
 
 DATASET = sys.argv[1] if len(sys.argv) > 1 else "251208"
 ROOT = rep.ROOT
@@ -106,15 +107,9 @@ def method_paths(best):
 
 
 def read_marker_cols(path):
-    """Read only the 20 source-marker columns, tolerating raw or R-mangled
-    column headers."""
-    hdr = pd.read_csv(path, nrows=0)
-    cols = list(hdr.columns)
-    rcols = rep.r_make_names(cols)
-    name_map = dict(zip(rcols, cols))
-    use = [name_map[m] for m in SRC]
-    df = pd.read_csv(path, usecols=use)[use]
-    return df.values.astype(np.float64)
+    """Read only the source-marker columns, tolerating raw or R-mangled
+    column headers; round-trip float parsing, explicit column order."""
+    return cc_stats.read_cols_roundtrip(path, SRC, rep.r_make_names)
 
 
 def corr_from_stats(n, Sx, Sx2, Sy, Sy2, Sxy):
@@ -147,10 +142,16 @@ def bootstrap_cc(A, T, ids, nblocks, B, W=None):
     on the FRLC outputs: correlations ~2e-3 collapsed to ~2e-8). Centring
     is mathematically identical and numerically stable.
 
+    A column whose finite values are all identical (globally, or within
+    the blocks a replicate selects) has no defined correlation: NaN,
+    never a value built from rounding residue.
+
     W: optional fixed block-count matrix (n_rep x nblocks). Default draws
     B multinomial resamples from the module RNG; passing W (e.g. a row of
     ones = every block exactly once) must reproduce the plain observed
     correlations and consumes no RNG state."""
+    A, constA = cc_stats.shift_columns(A)
+    T, constT = cc_stats.shift_columns(T)
     A = A - np.nanmean(A, axis=0, keepdims=True)
     T = T - np.nanmean(T, axis=0, keepdims=True)
     n, K = A.shape
@@ -159,6 +160,13 @@ def bootstrap_cc(A, T, ids, nblocks, B, W=None):
     ST = np.zeros((nblocks, T.shape[1])); ST2 = np.zeros_like(ST)
     np.add.at(SA, ids, A); np.add.at(SA2, ids, A ** 2)
     np.add.at(ST, ids, T); np.add.at(ST2, ids, T ** 2)
+    # per-block value range per column, for exact constant detection in a
+    # replicate's selected blocks (rounding can leave a fake tiny variance)
+    bminA = np.full((nblocks, K), np.inf); bmaxA = np.full((nblocks, K), -np.inf)
+    np.minimum.at(bminA, ids, A); np.maximum.at(bmaxA, ids, A)
+    bminT = np.full((nblocks, T.shape[1]), np.inf)
+    bmaxT = np.full((nblocks, T.shape[1]), -np.inf)
+    np.minimum.at(bminT, ids, T); np.maximum.at(bmaxT, ids, T)
     SAT = []
     for j in range(T.shape[1]):
         S = np.zeros((nblocks, K))
@@ -174,30 +182,24 @@ def bootstrap_cc(A, T, ids, nblocks, B, W=None):
     n_rep = W @ cnt                              # B
     SA_r = W @ SA; SA2_r = W @ SA2               # B x K
     ST_r = W @ ST; ST2_r = W @ ST2               # B x ntgt
+    # replicate-level constant columns: over the selected blocks the
+    # value range collapses to a single value
+    repconstA = np.empty((B, K), dtype=bool)
+    repconstT = np.empty((B, T.shape[1]), dtype=bool)
+    for r in range(B):
+        sel = W[r] > 0
+        repconstA[r] = (bmaxA[sel].max(axis=0) - bminA[sel].min(axis=0)) == 0
+        repconstT[r] = (bmaxT[sel].max(axis=0) - bminT[sel].min(axis=0)) == 0
     out = np.empty((B, K, T.shape[1]))
     for j in range(T.shape[1]):
         SAT_r = W @ SAT[j]                       # B x K
         out[:, :, j] = corr_from_stats(
             n_rep[:, None], SA_r, SA2_r,
             ST_r[:, [j]], ST2_r[:, [j]], SAT_r)
+        out[:, :, j][repconstA | repconstT[:, [j]]] = np.nan
+    out[:, constA, :] = np.nan
+    out[:, :, constT] = np.nan
     return out
-
-
-def pctl(x, qs=(2.5, 50, 97.5)):
-    return np.nanpercentile(x, qs, axis=0)
-
-
-def direct_cc(A, T):
-    """Plain per-pair Pearson correlation on the full data (centred),
-    independent of the block-stats machinery. NaN where undefined."""
-    Ac = A - np.nanmean(A, axis=0, keepdims=True)
-    Tc = T - np.nanmean(T, axis=0, keepdims=True)
-    va = np.nansum(Ac ** 2, axis=0)
-    vt = np.nansum(Tc ** 2, axis=0)
-    denom = np.sqrt(va[:, None] * vt[None, :])
-    num = Ac.T @ Tc
-    with np.errstate(divide="ignore", invalid="ignore"):
-        return np.where(denom > 0, num / denom, np.nan)
 
 
 def main():
@@ -208,8 +210,12 @@ def main():
     methods = list(paths)
 
     _, X2, _, Y2, feat1, feat2, cats, tx, ty = rep.load_inputs(DATASET)
-    i2 = [feat2.index(m) for m in TGT]
-    T = X2[:, i2]
+    # target markers re-read with round-trip parsing so the observed
+    # values match 14_cc_observed_verify.py bit for bit
+    T = cc_stats.read_cols_roundtrip(
+        ROOT / "data" / DATASET / "target" / "all_exp.csv",
+        TGT, rep.r_make_names)
+    assert T.shape[0] == X2.shape[0]
 
     print("loading warped markers for", len(methods), "methods ...")
     mats, kept = [], []
@@ -227,7 +233,8 @@ def main():
 
     nS = len(SRC)
     # observed (no-resampling) per-pair correlations, computed directly
-    obs_pair = direct_cc(A, T).reshape(len(methods), nS, len(TGT))
+    obs_pair = cc_stats.stable_pearson(A, T).reshape(
+        len(methods), nS, len(TGT))
     with np.errstate(invalid="ignore"):
         obs_mean = np.nanmean(obs_pair.reshape(len(methods), -1), axis=1)
     # Pearson on a column whose variation sits at the float64 rounding
@@ -280,14 +287,13 @@ def main():
         mean_cc = np.nanmean(cc.reshape(B, len(methods), -1), axis=2)  # B x m
 
         for mi, m in enumerate(methods):
-            lo, med, hi = pctl(mean_cc[:, mi])
+            lo, med, hi, nv = cc_stats.ci_from_reps(mean_cc[:, mi], B)
             meth_rows.append({"grid": f"{g}x{g}", "n_blocks": nblocks,
                               "method": m,
                               "obs_mean_cc": obs_mean[mi],
                               "mean_cc_ci_lo": lo,
                               "mean_cc_median": med, "mean_cc_ci_hi": hi,
-                              "n_valid_reps":
-                                  int(np.isfinite(mean_cc[:, mi]).sum())})
+                              "n_valid_reps": nv})
 
         comps = ([("guidedpls", m) for m in methods if m != "guidedpls"]
                  + [(a, b) for a, b in
@@ -300,19 +306,17 @@ def main():
                      ("aggpca_official", "aggpca_official_ls")]
                     if a in methods and b in methods])
         for a, b in comps:
+            # paired within replicate: a replicate enters only if BOTH
+            # methods are valid in it (NaN - x = NaN already ensures this)
             d = mean_cc[:, methods.index(a)] - mean_cc[:, methods.index(b)]
-            ok = ~np.isnan(d)
-            if ok.sum() < B // 2:      # degenerate method: CI undefined
-                lo = med = hi = np.nan
-            else:
-                lo, med, hi = pctl(d[ok])
+            lo, med, hi, nv = cc_stats.ci_from_reps(d, B)
             diff_rows.append({"grid": f"{g}x{g}",
                               "comparison": f"{a} - {b}",
                               "obs_diff": obs_mean[methods.index(a)]
                               - obs_mean[methods.index(b)],
                               "diff_ci_lo": lo, "diff_median": med,
                               "diff_ci_hi": hi,
-                              "n_valid_reps": int(ok.sum())})
+                              "n_valid_reps": nv})
 
         if g == MAIN_GRID:
             for m in ["guidedpls", "metadata_baseline",
@@ -323,13 +327,15 @@ def main():
                 mi = methods.index(m)
                 for si, s in enumerate(SRC):
                     for ti, t in enumerate(TGT):
-                        lo, med, hi = pctl(cc[:, mi, si, ti])
+                        lo, med, hi, nv = cc_stats.ci_from_reps(
+                            cc[:, mi, si, ti], B)
                         pair_rows.append({
                             "method": m, "source_marker": s,
                             "target_marker": t,
                             "obs_cc": obs_pair[mi, si, ti],
                             "cc_ci_lo": lo,
-                            "cc_median": med, "cc_ci_hi": hi})
+                            "cc_median": med, "cc_ci_hi": hi,
+                            "n_valid_reps": nv})
 
     pd.DataFrame(meth_rows).to_csv(
         TABLES / f"{DATASET}_bootstrap_method_ci.csv", index=False)

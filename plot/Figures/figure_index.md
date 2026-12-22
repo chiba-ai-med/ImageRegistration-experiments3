@@ -25,7 +25,7 @@ Slice point size: `s=17` (tuned to brain's 47K-spot density). Re-render via `src
 
 | Metric | qGW | FRLC | LR-GW | ir_* (best) | guidedPLS |
 |---|---|---|---|---|---|
-| **CC** (mean) | ≈ −0.03 (row-order-corrected, best ε=1E+11) | ≈ 0.01 | ≈ 0.00 | ≈ 0.13 | **≈ 0.34** (HexCer 0.65–0.73) |
+| **CC** (mean) | ≈ −0.03 (row-order-corrected, best ε=1E+11) | ≈ 0.01 pooled; best rank 20: 0.06 (stale cc.csv re-verified from stored warped values) | ≈ 0.00 | ≈ 0.13 | **≈ 0.34** (HexCer 0.65–0.73) |
 | **Wall time** (s) | 55 (ε=1E+12) | 46 (r=10) | 79 (r=10) | 30 (anat_rigid) | 196 |
 | **Peak RSS** (MB) | 2,443 | 2,022 | **27,017** | 1,101 | 4,332 |
 
@@ -53,7 +53,7 @@ Slice point size: `s=60`.
 
 | Metric | qGW | FRLC | LR-GW | ir_* (best) | guidedPLS |
 |---|---|---|---|---|---|
-| **CC** | **≈ 0.47** (row-order-corrected) | ≈ −0.03 | NA | ≈ 0.00 | **≈ 0.78** (3 informative components) |
+| **CC** | **≈ 0.47** (row-order-corrected) | ≈ 0.00 (stale cc.csv re-verified) | NA | ≈ 0.00 | **≈ 0.78** (3 informative components) |
 | **Wall time** (s) | 166 | 358 | 21* | 154 (anat_sitk_rigid) | 152 |
 | **Peak RSS** (MB) | 5,602 | 3,214 | 4,687* | 4,239 | 6,166 |
 
@@ -123,7 +123,7 @@ Source/target density and log-scale distributions.
 
 ## Provenance
 
-Numerical values quoted above are read from `output/{251208,kidney}/{method}/cc.csv` and `benchmarks/{251208,kidney}_{method}_*.txt`, except: qGW CC values come from the row-order-corrected `reviewer_response/output/{ds}/qgw_fixed/{eps}/cc.csv` (the pre-fix warped.txt rows were in cluster-concatenated target order; see `reviewer_response/scripts/07_qgw_roworder_test.py` / `08_qgw_verify_fix.py`), and the kidney guided-PLS CC comes from `reviewer_response/output/kidney/guidedpls_effrank/` (effective-rank rule, 3 informative components). The Fig3a/FigS2a qGW slice panels and the Fig3b/FigS2b CC bars were regenerated from these corrected outputs (2026-12-22). Both directories are gitignored; only the curated `plot/Figures/` subtree and top-level `plot/*.png` DAGs are version-controlled. CC values are regenerable via `snakemake -s workflow/evaluation.smk`; benchmarks via `src/bench_ot.py`.
+FRLC and LR-GW CC values are NOT taken from their stored cc.csv (2026-03; stale — those files predate the regenerated 2026-05 warped.txt): they are the verified values recomputed from the stored transfer values (`reviewer_response/scripts/14_cc_observed_verify.py` → `reviewer_response/tables/{ds}_cc_observed_check.csv`), which `src/render_cc_barplot.py` reads directly. The brain FRLC best parameter is rank 20 under the unchanged best-mean-CC rule. Other numerical values quoted above are read from `output/{251208,kidney}/{method}/cc.csv` and `benchmarks/{251208,kidney}_{method}_*.txt`, except: qGW CC values come from the row-order-corrected `reviewer_response/output/{ds}/qgw_fixed/{eps}/cc.csv` (the pre-fix warped.txt rows were in cluster-concatenated target order; see `reviewer_response/scripts/07_qgw_roworder_test.py` / `08_qgw_verify_fix.py`), and the kidney guided-PLS CC comes from `reviewer_response/output/kidney/guidedpls_effrank/` (effective-rank rule, 3 informative components). The Fig3a/FigS2a qGW slice panels and the Fig3b/FigS2b CC bars were regenerated from these corrected outputs (2026-12-22). Both directories are gitignored; only the curated `plot/Figures/` subtree and top-level `plot/*.png` DAGs are version-controlled. CC values are regenerable via `snakemake -s workflow/evaluation.smk`; benchmarks via `src/bench_ot.py`.
 
 ## Conventions
 

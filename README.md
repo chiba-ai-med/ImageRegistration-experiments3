@@ -1,6 +1,6 @@
 # ImageRegistration-experiments3
 
-A reproducible Snakemake workflow that benchmarks cross-modal spatial alignment between lipid mass-spectrometry imaging (MSI, SL section 12) and spatial transcriptomics (ST section 32) on mouse brain tissue (dataset `251208`). Optimal-transport baselines (qGW, FRLC, LR-GW) are compared against **guided-PLS**, which is the only method that yields a non-trivial alignment on this dataset.
+A reproducible Snakemake workflow that benchmarks cross-modal spatial alignment between lipid mass-spectrometry imaging (MSI, SL section 12) and spatial transcriptomics (ST section 32) on mouse brain tissue (dataset `251208`). Optimal-transport baselines (qGW, FRLC, LR-GW) and image-registration baselines are compared against **guided-PLS** and label-aggregation baselines: on this dataset no IR/OT method yields a useful signal transfer, while the label-guided methods (guided-PLS and metadata-aggregated PCA) do.
 
 This repository is one of four sibling repositories that together support a single manuscript on guided-PLS:
 

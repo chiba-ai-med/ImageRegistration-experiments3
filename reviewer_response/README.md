@@ -16,12 +16,12 @@ Nothing here modifies or overwrites the published pipeline outputs under
 >    **+0.475 [0.410, 0.539]** (all ε; was −0.034): on kidney, qGW does
 >    recover the cortex/medulla axis, though it stays well below the
 >    metadata baseline 0.631 and guided-PLS 0.779
->    (paired guided-PLS − qGW +0.303 [0.233, 0.373]).
+>    (paired guided-PLS − qGW: observed +0.304, 95% CI [0.233, 0.373]).
 > 2. **Official `aggrPCA()` (guidedPLS 1.3.1) is now the main
 >    aggregated-PCA comparison** (`scripts/09`–`10`, outputs
 >    `aggpca_official{,_ls}`). It uses only categories present on both
 >    sides (brain 117/194). Brain: unit 0.297 [0.271, 0.322]
->    (guided-PLS − unit +0.040 [0.028, 0.052], i.e. guided-PLS is higher),
+>    (guided-PLS − unit: observed +0.041, 95% CI [0.028, 0.052], i.e. guided-PLS is higher),
 >    LS 0.357 [0.340, 0.374] (guided-PLS − LS −0.020 [−0.042, +0.001],
 >    CI spans 0). The earlier "LS fails below the baseline" was an artifact
 >    of the union-category zero-fill port (kept below as sensitivity).
@@ -100,7 +100,10 @@ category pairs — the reviewers are right that it is not a covariance — and a
 category's row norm grows with its spot count: **class sums, not class
 means**. Findings on the brain data (`tables/251208_category_stats.csv`):
 
-- 194 union categories: 117 shared, 47 source-only, 30 target-only.
+- 194 union categories: 117 shared, 47 source-only (present in Y1,
+  empty on the Y2/target side), 30 target-only (present in Y2, empty on
+  the Y1/source side) — verified against
+  `tables/251208_category_stats.csv` spot counts.
   Class sizes span 0–2,214 source spots (median 141).
 - Contribution of category c to M (Frobenius norm of its rank-1 term):
   top-10 regions (Field CA1, Caudoputamen, Piriform area, …) carry **56%**
@@ -158,14 +161,14 @@ before kNN; the two chains are never mixed).
 Brain (observed means; post-selection 95% paired block-bootstrap CIs of the
 difference, main 10×10 grid):
 - **unit scores 0.297** — guided-PLS (0.338) is higher; the difference
-  +0.040 [0.028, 0.052] does not span 0 at any block size.
+  (observed +0.041, 95% CI [0.028, 0.052]) does not span 0 at any block size.
 - **LS scores 0.358** — on par with guided-PLS; the difference
   −0.020 [−0.042, +0.001] spans 0 at the main grid (and at 6×6), but at
   14×14 it is −0.020 [−0.036, −0.004], leaning toward LS. So the data do
   **not** support claiming guided-PLS is better than, equivalent to, or
   always ahead of official aggregated PCA (LS); they support "comparable,
   with a grid-dependent edge to LS". Both official variants clearly beat
-  the metadata-only baseline (unit +0.125, LS +0.185 [0.157, 0.213]).
+  the metadata-only baseline (observed differences: unit +0.124, LS +0.185 [0.157, 0.213]).
 
 **Sensitivity — union-category zero-fill port** (`06_aggpca.py`, ports
 `fit_aggpca()` from guidedPLS-experiments-sim `src/revision/methods.R`
@@ -197,25 +200,40 @@ choice.)
   (6×6: 35 blocks, 10×10: 95, 14×14: 179; medians 1,257/438/229 spots per
   block) give near-identical CIs — the inference is not sensitive to block
   size within this range.
-- **Near-constant outputs:** OT-FRLC (rank 50) and IR-SimpleITK (rigid,
-  sum) produce near-constant warped signals on the brain data (visible in
-  Fig. 3E). Their observed correlations are defined but tiny, and —
-  because the columns vary only at the float64 rounding floor (relative
-  SD ~4e-14, recorded per method in `{ds}_bootstrap_obs_check.csv`) —
-  they are quantisation noise, not reproducible across implementations
-  (R `cor` on FRLC rank 50 gives mean 0.0020, NumPy 0.0012; both ≈ 0 for
-  every practical purpose). The block-stat aggregation originally used
-  uncentred sums
-  of squares, which cancel catastrophically on a near-constant signal with
-  a large mean — the earlier tables' FRLC bootstrap values (~1e-8, NaN at
-  some grids) were that artifact, not a statement about the data. The sums
-  are now computed after centring each column on its global mean
-  (mathematically identical for Pearson, numerically stable; synthetic
-  regression test where the old formula fails:
-  `scripts/13_bootstrap_stats_test.py`), and every table stores the
-  observed value and the bootstrap quantiles in separate columns, with the
-  number of valid replicates. Values are reported as NA only where the
-  correlation is genuinely undefined (zero variance), never replaced by 0.
+- **FRLC / LR-GW observed values (corrected):** the stored FRLC and
+  LR-GW `cc.csv` files (written 2026-03) predate their regenerated
+  `warped.txt` files (2026-05, the FRLC gamma-retry / LR-GW rerun) and
+  are therefore STALE — they describe outputs that no longer exist. All
+  FRLC/LR-GW/qGW candidates were re-verified pair by pair from the
+  stored transfer values (`scripts/14_cc_observed_verify.py`:
+  round-trip float parsing = R's strtod, a shift-then-centre stable
+  Pearson, cross-checked against an fsum high-precision reference to
+  ≤1e-9; old vs new per pair in `tables/{ds}_cc_observed_check.csv`).
+  qGW values were confirmed unchanged (≤4e-16). The verified values
+  replace the stale ones in every downstream table and figure
+  (`cc_source` column in the long table); under the unchanged
+  best-parameter rule the brain FRLC selection moves from rank 50 to
+  rank 20 (verified mean CC 0.059 — rank 20 is the one FRLC setting
+  with genuine signal; ranks 10/50 are constant to within a few float64
+  ulps and rank 30 has only 49 distinct values). Brain LR-GW stays at
+  rank 20 (0.003).
+- **Numerical rules of the bootstrap:** the block-stat aggregation
+  originally used uncentred sums of squares, which cancel
+  catastrophically on a near-constant signal with a large mean — the
+  earlier tables' FRLC bootstrap values (~1e-8, NaN at some grids) were
+  that artifact, not a statement about the data. Columns are now shifted
+  by their first value and centred before the block sums (mathematically
+  identical for Pearson, numerically stable), an exactly constant column
+  is NA everywhere — in the direct value, under identity weights and in
+  every replicate whose selected blocks hold a single value (no fake
+  variance from rounding) — and CIs (method, difference and per-pair
+  alike) are reported only when at least half of the B=2000 replicates
+  are valid, with `n_valid_reps` stored next to them; the observed value
+  is kept whenever it is defined, and nothing is replaced by 0.
+  Synthetic tests incl. a regression where the old formula fails:
+  `scripts/13_bootstrap_stats_test.py`; machine cross-check that 03's
+  wide means, 04's observed columns and the figure inputs are the same
+  numbers: `scripts/14_cc_observed_verify.py --crosscheck`.
 - **What is reported:** 95% percentile CIs of each method's mean CC and of
   the paired method differences. No p-values are reported: the ordinary
   bootstrap distribution is centred on the observed difference, not on a
@@ -223,8 +241,8 @@ choice.)
   CIs are per-comparison (no multiplicity adjustment) and should be read as
   uncertainty intervals, not as hypothesis tests.
 - **Results:** guided-PLS mean CC 0.338 [0.312, 0.359]; the 95% paired
-  block-bootstrap CIs of its differences vs IR (≈ +0.21), OT (+0.34 to
-  +0.37) and
+  block-bootstrap CIs of its differences vs IR (≈ +0.21), OT (+0.28 to
+  +0.37; FRLC rank 20: observed +0.279 [0.251, 0.302]) and
   the metadata baseline (+0.165 [0.139, 0.189]) do not span 0 at any block
   size (`tables/251208_bootstrap_diff_ci.csv`). The exceptions are the
   aggregated-PCA comparisons: vs official aggrPCA (LS) the difference
@@ -272,16 +290,17 @@ FA 22:6 × Slc27a2):
 - Only 4 categories ⇒ effective rank of C is 2.9 and contribution follows
   class size closely (r_log = 0.86); no label hierarchy exists, so the
   granularity variant is skipped.
-- OT-FRLC produces a near-constant warped signal on kidney; its observed CC
-  is defined but negligible (best rank 20: 0.0016; the other ranks are
-  negative). An earlier version of the bootstrap table showed NaN for FRLC
-  at the 10×10 grid — that was a numerical artifact of uncentred block
-  sums on the near-constant signal (fixed in `04_spatial_block_bootstrap.py`;
-  regression test `scripts/13_bootstrap_stats_test.py`), not an undefined
-  correlation. OT-LR-GW's kidney output is degenerate at every rank (no
-  valid CC at any parameter), so it has no "best parameter" (recorded as
-  NA in `tables/kidney_best_ot_params.txt`) and is excluded from the
-  paired comparisons; the S2b bar is marked NA.
+- OT-FRLC produces a near-constant warped signal on kidney; the stored
+  cc.csv values were stale (see the brain section: evaluated against
+  pre-rerun outputs). The verified observed CCs from the stored transfer
+  values are negligible at every rank (best rank 20: 0.0006
+  [-0.004, +0.005], all 2,000 replicates valid after the numerical fix;
+  paired guided-PLS − FRLC observed +0.778 [0.762, 0.789]). OT-LR-GW's
+  kidney output is degenerate at every rank (rank 20 has no warped file;
+  ranks 10/30/50 are header-only stubs without the marker column —
+  reasons recorded in `tables/kidney_cc_observed_summary.csv`), so it
+  has no "best parameter" (NA in `tables/kidney_best_ot_params.txt`) and
+  is excluded from the paired comparisons; the S2b bar is marked NA.
 
 ## Evaluation settings (reviewer comment 5)
 
@@ -294,14 +313,14 @@ FA 22:6 × Slc27a2):
 | Correlation | Pearson, warped source marker vs target gene marker, over all 39,891 target spots | `src/Functions.R:33-48`, `src/evaluate.R` |
 | Marker pairs (brain) | 10 HexCer + 10 SM lipids × {Mog, Sox10} = 40 | `src/Functions.R:12-31` |
 | Fig. 3B bars | mean ± SD over all (parameter, pair) combinations per method — a pooled descriptive summary, distinct from the post-selection bootstrap CIs in the R1/R3 figures | `src/render_cc_barplot.py` |
-| OT parameter used for paired tests here | best valid mean-CC parameter: brain qGW 1E+11, FRLC rank 50, LR-GW rank 20; kidney qGW 1E+10, FRLC rank 20, LR-GW none (all ranks degenerate → "NA") | `tables/{ds}_best_ot_params.txt` |
+| OT parameter used for paired tests here | best valid mean-CC parameter over the VERIFIED observed values (see below): brain qGW 1E+11, FRLC rank 20, LR-GW rank 20; kidney qGW 1E+10, FRLC rank 20, LR-GW none (no rank has a valid CC → "NA") | `tables/{ds}_best_ot_params.txt` |
 
 ## Files
 
 Scripts (`scripts/`, run in order; Python ≥3.10 with numpy/pandas/sklearn/matplotlib):
 
 ```bash
-PY=/home/koki/anaconda3/envs/pytorch/bin/python3   # any env with the libs above
+PY=python3   # any env with the libs above (we used a conda env with numpy 1.26 / pandas 2.3 / sklearn 1.7)
 $PY reviewer_response/scripts/00_replicate_guidedpls.py 251208   # validation
 $PY reviewer_response/scripts/01_metadata_baseline.py  251208
 $PY reviewer_response/scripts/02_guidedpls_variants.py 251208
