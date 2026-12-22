@@ -1,0 +1,142 @@
+dataset,comparison,stage,n,n_nonfinite,max_abs_diff,max_rel_diff,n_outside_tol,verdict
+toy,old_vs_new,"YX1 (row-std, cross-product, col-std)",150,0,0.0,0.0,0,完全一致
+toy,old_vs_new,YX2,180,0,0.0,0.0,0,完全一致
+toy,old_vs_new,singular values (manual svd of M),25,0,7.105427357601e-15,0.355919944278882,0,許容誤差内
+toy,old_vs_new,singular values (package),6,0,7.105427357601e-15,1.0,0,許容誤差内
+toy,old_vs_new,loadingYX1 nonzero-sv comps (sign-aligned),125,0,4.14945855453652e-15,5.02801256165439e-12,0,許容誤差内
+toy,old_vs_new,loadingYX2 nonzero-sv comps (sign-aligned),150,0,6.075001612870781e-15,6.2545277174776e-13,0,許容誤差内
+toy,old_vs_new,scoreX1 nonzero-sv comps (sign-aligned),300,0,6.23945339839338e-14,1.10301298053457e-12,0,許容誤差内
+toy,old_vs_new,scoreX2 nonzero-sv comps (sign-aligned),400,0,1.02584607475364e-13,1.00136978735252e-12,0,許容誤差内
+toy,old_vs_new,"scoreX2 ZERO-sv axes (rotation-ambiguous, reported apart)",80,0,5.6075794829226,25.6125944356323,80,差あり
+toy,new_svd_vs_qr,singular values,6,0,7.105427357601e-15,1.0,0,許容誤差内
+toy,new_svd_vs_qr,loadingYX1 nonzero-sv comps (sign-aligned),125,0,4.08006961549745e-15,5.11225767707673e-12,0,許容誤差内
+toy,new_svd_vs_qr,scoreX1 nonzero-sv comps (sign-aligned),300,0,6.30606677987089e-14,1.10665214354969e-12,0,許容誤差内
+toy,new_svd_vs_qr,scoreX2 nonzero-sv comps (sign-aligned),400,0,1.02584607475364e-13,9.84187612034466e-13,0,許容誤差内
+toy,new_svd_vs_qr,"scoreX2 ZERO-sv axes (rotation-ambiguous, reported apart)",80,0,4.6024260896539,946.353552327842,80,差あり
+toy,new_default_vs_qr,scoreX2 (sign-aligned),480,0,0.0,0.0,0,完全一致
+251208,old_chain_consistency,warped markers: recomputed vs stored out2,797820,0,7.105427357601e-15,5.57691045994791e-16,0,許容誤差内
+251208,old_chain_consistency,CC: recomputed vs stored cc.csv,40,0,8.32667268468867e-16,2.99831948923035e-15,0,許容誤差内
+251208,old_vs_new_svd,singular values (first k),173,0,1.81898940354586e-12,0.0161148743410045,0,許容誤差内
+251208,old_vs_new_svd,loadingYX1 nonzero-sv comps (sign-aligned),20414,0,4.783787255213669e-11,5.04743766272239e-07,0,許容誤差内
+251208,old_vs_new_svd,loadingYX2 nonzero-sv comps (sign-aligned),132160,0,1.67321649591212e-10,5.89901077014476e-06,0,許容誤差内
+251208,old_vs_new_svd,scoreX1 nonzero-sv comps (sign-aligned),5632612,0,2.30326493988464e-09,0.0003685750681574,12792,差あり
+251208,old_vs_new_svd,scoreX2 nonzero-sv comps (sign-aligned),4707138,0,2.8523237105559904e-09,5.75836872208863e-05,3105,差あり
+251208,old_vs_new_svd,scoreX2 ZERO-sv axes (reported apart),2194005,0,8.42718306797061,21958712.2256384,2194005,差あり
+251208,old_vs_new_svd,warped markers,797820,0,0.0,0.0,0,完全一致
+251208,old_vs_new_svd,CC per pair,40,0,8.32667268468867e-16,2.99831948923035e-15,0,許容誤差内
+251208,old_vs_new_qr,singular values (first k),173,0,3.63797880709171e-11,0.891556110298408,0,許容誤差内
+251208,old_vs_new_qr,loadingYX1 nonzero-sv comps (sign-aligned),20414,0,6.315527614764169e-11,6.28349133841437e-07,0,許容誤差内
+251208,old_vs_new_qr,loadingYX2 nonzero-sv comps (sign-aligned),132160,0,4.2038884526252004e-10,7.68183546782976e-06,1,差あり
+251208,old_vs_new_qr,scoreX1 nonzero-sv comps (sign-aligned),5632612,0,2.2149601597298803e-09,5.45446042914316e-05,10660,差あり
+251208,old_vs_new_qr,scoreX2 nonzero-sv comps (sign-aligned),4707138,0,3.26838878184077e-09,6.82254813862358e-05,5098,差あり
+251208,old_vs_new_qr,scoreX2 ZERO-sv axes (reported apart),2194005,0,15.5428273326442,16949778.9477302,2194005,差あり
+251208,old_vs_new_qr,warped markers,797820,0,0.0,0.0,0,完全一致
+251208,old_vs_new_qr,CC per pair,40,0,8.32667268468867e-16,2.99831948923035e-15,0,許容誤差内
+251208,new_svd_vs_qr,singular values,173,0,3.63797880709171e-11,0.920131567689254,0,許容誤差内
+251208,new_svd_vs_qr,scoreX2 nonzero-sv comps (sign-aligned),4707138,0,3.45913808708076e-09,9.53325083504188e-05,5268,差あり
+251208,new_svd_vs_qr,warped markers,797820,0,0.0,0.0,0,完全一致
+251208,new_svd_vs_qr,CC per pair,40,0,0.0,0.0,0,完全一致
+251208,auto_vs_explicit,scoreX2 (auto=svd),6901143,0,0.0,0.0,0,完全一致
+kidney,old_chain_consistency,warped markers: recomputed vs stored out2,177369,0,4.44089209850063e-16,2.2378745475741299e-13,0,許容誤差内
+kidney,old_chain_consistency,CC: recomputed vs stored cc.csv,1,0,4.44089209850063e-16,5.69655133118562e-16,0,許容誤差内
+kidney,old_vs_new_svd,singular values (first k),4,0,1.70530256582424e-13,5.3250417944205595e-16,0,許容誤差内
+kidney,old_vs_new_svd,loadingYX1 nonzero-sv comps (sign-aligned),1266,0,1.66533453693773e-16,4.22483487595679e-13,0,許容誤差内
+kidney,old_vs_new_svd,loadingYX2 nonzero-sv comps (sign-aligned),1437,0,2.2204460492503099e-16,1.20496950103875e-12,0,許容誤差内
+kidney,old_vs_new_svd,scoreX1 nonzero-sv comps (sign-aligned),36825,0,6.2172489379008806e-15,9.8831731895332e-12,0,許容誤差内
+kidney,old_vs_new_svd,scoreX2 nonzero-sv comps (sign-aligned),532107,0,9.76996261670138e-15,1.64688486149049e-10,0,許容誤差内
+kidney,old_vs_new_svd,scoreX2 ZERO-sv axes (reported apart),177369,0,7.76964063972083,473262.505308578,177369,差あり
+kidney,old_vs_new_svd,warped markers,177369,0,1.97064417454545,2993.56488891146,177359,差あり
+kidney,old_vs_new_svd,CC per pair,1,0,0.0026154385615732,0.0033549520432154,1,差あり
+kidney,old_vs_new_qr,singular values (first k),4,0,5.11367568044213e-13,1.0,0,許容誤差内
+kidney,old_vs_new_qr,loadingYX1 nonzero-sv comps (sign-aligned),1266,0,3.88578058618805e-16,5.66195058198561e-13,0,許容誤差内
+kidney,old_vs_new_qr,loadingYX2 nonzero-sv comps (sign-aligned),1437,0,3.97598620693884e-15,8.16885521245425e-13,0,許容誤差内
+kidney,old_vs_new_qr,scoreX1 nonzero-sv comps (sign-aligned),36825,0,9.76996261670138e-15,8.842839169582339e-12,0,許容誤差内
+kidney,old_vs_new_qr,scoreX2 nonzero-sv comps (sign-aligned),532107,0,1.77635683940025e-14,1.9998515570885503e-09,0,許容誤差内
+kidney,old_vs_new_qr,scoreX2 ZERO-sv axes (reported apart),177369,0,5.88016889546229,424736.04788036,177369,差あり
+kidney,old_vs_new_qr,warped markers,177369,0,1.90677690363636,3741.75181785858,177369,差あり
+kidney,old_vs_new_qr,CC per pair,1,0,0.004713655698596,0.0060464386544437,1,差あり
+kidney,new_svd_vs_qr,singular values,4,0,5.11367568044213e-13,1.0,0,許容誤差内
+kidney,new_svd_vs_qr,scoreX2 nonzero-sv comps (sign-aligned),532107,0,1.77635683940025e-14,1.92977589592326e-09,0,許容誤差内
+kidney,new_svd_vs_qr,warped markers,177369,0,1.96248780454545,4707.25797283672,177369,差あり
+kidney,new_svd_vs_qr,CC per pair,1,0,0.0073290942601692,0.009369954948161,1,差あり
+kidney,auto_vs_explicit,scoreX2 (auto=qr),709476,0,0.0,0.0,0,完全一致
+toy,aggr_unit_B_vs_C,scoreX1 (sign-aligned),180,0,1.3322676295501878e-15,6.565429449394042e-14,0,許容誤差内
+toy,aggr_unit_B_vs_C,scoreX2 (sign-aligned),240,0,1.27675647831893e-15,3.812400966030379e-12,0,許容誤差内
+toy,aggr_unit_A_vs_C,scoreX1 (sign-aligned),180,0,0.7534305650534967,206.71051407383803,180,差あり
+toy,aggr_ls_B_vs_C,scoreX1 (sign-aligned),180,0,3.774758283725532e-15,1.0606013871129157e-13,0,許容誤差内
+toy,aggr_ls_B_vs_C,scoreX2 (sign-aligned),240,0,1.887379141862766e-15,1.4062441117750166e-13,0,許容誤差内
+toy,aggr_ls_A_vs_C,scoreX1 (sign-aligned),180,0,0.8846250184591742,664.1016099841016,180,差あり
+251208,aggr_unit_B_vs_C,mu1 (feature means),173,0,4.618527782440651e-14,3.879405929287858e-15,0,許容誤差内
+251208,aggr_unit_B_vs_C,b1 (block norm),1,0,1.4210854715202004e-14,1.9300641938555783e-16,0,許容誤差内
+251208,aggr_unit_B_vs_C,singular values (to rank),116,0,6.661338147750939e-16,1.9420163249055077e-15,0,許容誤差内
+251208,aggr_unit_B_vs_C,scoreX1 (sign-aligned),859212,0,4.468647674116255e-15,6.50273211008276e-09,0,許容誤差内
+251208,aggr_unit_B_vs_C,scoreX2 (sign-aligned),718038,0,2.823262457152253e-15,1.3202872424891e-09,0,許容誤差内
+251208,aggr_unit_A_vs_B,scoreX1 (sign-aligned),859212,0,0.2833779885786073,3081049.2767189965,859212,差あり
+251208,aggr_unit_A_vs_C,scoreX1 (sign-aligned),859212,0,0.2833779885786053,3081049.276719006,859212,差あり
+251208,aggr_unit_A_vs_stored,CC per pair (stored cc.csv),40,0,1.4432899320127037e-15,3.596115175466336e-15,0,許容誤差内
+251208,aggr_unit_A_vs_B,warped markers,797820,0,3.509332499767808,0.3598749097623107,797818,差あり
+251208,aggr_unit_A_vs_B,CC per pair,40,0,0.245956391424201,8.141703082260774,40,差あり
+251208,aggr_unit_B_vs_C,warped markers,797820,0,0.0,0.0,0,完全一致
+251208,aggr_unit_B_vs_C,CC per pair,40,0,0.0,0.0,0,完全一致
+251208,aggr_unit_A_vs_C,warped markers,797820,0,3.509332499767808,0.3598749097623107,797818,差あり
+251208,aggr_unit_A_vs_C,CC per pair,40,0,0.245956391424201,8.141703082260774,40,差あり
+251208,aggr_ls_B_vs_C,mu1 (feature means),173,0,4.618527782440651e-14,3.879405929287858e-15,0,許容誤差内
+251208,aggr_ls_B_vs_C,b1 (block norm),1,0,1.4210854715202004e-14,1.9300641938555783e-16,0,許容誤差内
+251208,aggr_ls_B_vs_C,singular values (to rank),116,0,6.661338147750939e-16,1.9420163249055077e-15,0,許容誤差内
+251208,aggr_ls_B_vs_C,scoreX1 (sign-aligned),859212,0,1.389999226830696e-13,2.7903097345595725e-08,0,許容誤差内
+251208,aggr_ls_B_vs_C,scoreX2 (sign-aligned),718038,0,3.608224830031759e-15,3.33000267360514e-09,0,許容誤差内
+251208,aggr_ls_A_vs_B,scoreX1 (sign-aligned),859212,0,13.386682360981066,142632.3842613845,859212,差あり
+251208,aggr_ls_A_vs_C,scoreX1 (sign-aligned),859212,0,13.38668236098099,142632.38426138405,859212,差あり
+251208,aggr_ls_A_vs_stored,CC per pair (stored cc.csv),40,0,4.718447854656915e-16,2.1630323731657934e-15,0,許容誤差内
+251208,aggr_ls_A_vs_B,warped markers,797820,0,9.915592645899382,2.067458900926072,797816,差あり
+251208,aggr_ls_A_vs_B,CC per pair,40,0,0.525013396608653,2.6101131216363105,40,差あり
+251208,aggr_ls_B_vs_C,warped markers,797820,0,0.0,0.0,0,完全一致
+251208,aggr_ls_B_vs_C,CC per pair,40,0,0.0,0.0,0,完全一致
+251208,aggr_ls_A_vs_C,warped markers,797820,0,9.915592645899382,2.067458900926072,797816,差あり
+251208,aggr_ls_A_vs_C,CC per pair,40,0,0.525013396608653,2.6101131216363105,40,差あり
+kidney,aggr_unit_B_vs_C,mu1 (feature means),422,0,5.273559366969495e-16,6.85663964022285e-13,0,許容誤差内
+kidney,aggr_unit_B_vs_C,b1 (block norm),1,0,4.440892098500626e-15,6.369533205081646e-16,0,許容誤差内
+kidney,aggr_unit_B_vs_C,singular values (to rank),3,0,4.440892098500626e-16,4.268756423271196e-16,0,許容誤差内
+kidney,aggr_unit_B_vs_C,scoreX1 (sign-aligned),36825,0,1.7763568394002505e-15,1.2232512121901526e-11,0,許容誤差内
+kidney,aggr_unit_B_vs_C,scoreX2 (sign-aligned),532107,0,1.3322676295501878e-15,8.490306837385901e-10,0,許容誤差内
+kidney,aggr_unit_A_vs_B,scoreX1 (sign-aligned),36825,0,0.0,0.0,0,完全一致
+kidney,aggr_unit_A_vs_C,scoreX1 (sign-aligned),36825,0,1.7763568394002505e-15,1.2232512121901526e-11,0,許容誤差内
+kidney,aggr_unit_A_vs_stored,CC per pair (stored cc.csv),1,0,2.220446049250313e-16,2.86140027932553e-16,0,許容誤差内
+kidney,aggr_unit_A_vs_B,warped markers,177369,0,0.0,0.0,0,完全一致
+kidney,aggr_unit_A_vs_B,CC per pair,1,0,0.0,0.0,0,完全一致
+kidney,aggr_unit_B_vs_C,warped markers,177369,0,0.0,0.0,0,完全一致
+kidney,aggr_unit_B_vs_C,CC per pair,1,0,0.0,0.0,0,完全一致
+kidney,aggr_unit_A_vs_C,warped markers,177369,0,0.0,0.0,0,完全一致
+kidney,aggr_unit_A_vs_C,CC per pair,1,0,0.0,0.0,0,完全一致
+kidney,aggr_ls_B_vs_C,mu1 (feature means),422,0,5.273559366969495e-16,6.85663964022285e-13,0,許容誤差内
+kidney,aggr_ls_B_vs_C,b1 (block norm),1,0,4.440892098500626e-15,6.369533205081646e-16,0,許容誤差内
+kidney,aggr_ls_B_vs_C,singular values (to rank),3,0,4.440892098500626e-16,4.268756423271196e-16,0,許容誤差内
+kidney,aggr_ls_B_vs_C,scoreX1 (sign-aligned),36825,0,3.3306690738754696e-15,8.801442332054444e-12,0,許容誤差内
+kidney,aggr_ls_B_vs_C,scoreX2 (sign-aligned),532107,0,1.7763568394002505e-15,3.030719836922805e-09,0,許容誤差内
+kidney,aggr_ls_A_vs_B,scoreX1 (sign-aligned),36825,0,0.0,0.0,0,完全一致
+kidney,aggr_ls_A_vs_C,scoreX1 (sign-aligned),36825,0,3.3306690738754696e-15,8.801442332054444e-12,0,許容誤差内
+kidney,aggr_ls_A_vs_stored,CC per pair (stored cc.csv),1,0,7.771561172376097e-16,1.0964026035644701e-15,0,許容誤差内
+kidney,aggr_ls_A_vs_B,warped markers,177369,0,0.0,0.0,0,完全一致
+kidney,aggr_ls_A_vs_B,CC per pair,1,0,0.0,0.0,0,完全一致
+kidney,aggr_ls_B_vs_C,warped markers,177369,0,0.0,0.0,0,完全一致
+kidney,aggr_ls_B_vs_C,CC per pair,1,0,0.0,0.0,0,完全一致
+kidney,aggr_ls_A_vs_C,warped markers,177369,0,0.0,0.0,0,完全一致
+kidney,aggr_ls_A_vs_C,CC per pair,1,0,0.0,0.0,0,完全一致
+251208,guidedpls_old_vs_svd,kNN neighbour sets (fraction of spots changed),39891,0,0.0,,0,完全一致
+251208,guidedpls_old_vs_qr,kNN neighbour sets (fraction of spots changed),39891,0,0.0,,0,完全一致
+251208,guidedpls_svd_vs_qr,kNN neighbour sets (fraction of spots changed),39891,0,0.0,,0,完全一致
+kidney,guidedpls_old_vs_svd,kNN neighbour sets (fraction of spots changed),177369,0,1.0,,177369,差あり
+kidney,guidedpls_old_vs_qr,kNN neighbour sets (fraction of spots changed),177369,0,1.0,,177369,差あり
+kidney,guidedpls_svd_vs_qr,kNN neighbour sets (fraction of spots changed),177369,0,1.0,,177369,差あり
+251208,aggr_aggpca_A_vs_B,kNN neighbour sets (fraction of spots changed),39891,0,1.0,,39891,差あり
+251208,aggr_aggpca_B_vs_C,kNN neighbour sets (fraction of spots changed),39891,0,0.0,,0,完全一致
+251208,aggr_aggpca_A_vs_C,kNN neighbour sets (fraction of spots changed),39891,0,1.0,,39891,差あり
+251208,aggr_aggpca_ls_A_vs_B,kNN neighbour sets (fraction of spots changed),39891,0,1.0,,39891,差あり
+251208,aggr_aggpca_ls_B_vs_C,kNN neighbour sets (fraction of spots changed),39891,0,0.0,,0,完全一致
+251208,aggr_aggpca_ls_A_vs_C,kNN neighbour sets (fraction of spots changed),39891,0,1.0,,39891,差あり
+kidney,aggr_aggpca_A_vs_B,kNN neighbour sets (fraction of spots changed),177369,0,0.0,,0,完全一致
+kidney,aggr_aggpca_B_vs_C,kNN neighbour sets (fraction of spots changed),177369,0,0.0,,0,完全一致
+kidney,aggr_aggpca_A_vs_C,kNN neighbour sets (fraction of spots changed),177369,0,0.0,,0,完全一致
+kidney,aggr_aggpca_ls_A_vs_B,kNN neighbour sets (fraction of spots changed),177369,0,0.0,,0,完全一致
+kidney,aggr_aggpca_ls_B_vs_C,kNN neighbour sets (fraction of spots changed),177369,0,0.0,,0,完全一致
+kidney,aggr_aggpca_ls_A_vs_C,kNN neighbour sets (fraction of spots changed),177369,0,0.0,,0,完全一致

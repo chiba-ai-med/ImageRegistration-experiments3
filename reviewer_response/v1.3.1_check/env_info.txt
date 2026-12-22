@@ -1,0 +1,19 @@
+=== v1.3.1 check environment (recorded 2026-12-22T13:29:57+09:00) ===
+--- host R (old reference, guidedPLS 1.2.0) ---
+R: R version 4.5.1 (2025-06-13) 
+guidedPLS: 1.2.0 at /home/koki/anaconda3/envs/r-guidedpls/lib/R/library/guidedPLS 
+BLAS: /home/koki/anaconda3/envs/r-guidedpls/lib/libopenblasp-r0.3.30.so 
+RANN: 2.6.2 | irlba: 2.3.7 | Matrix: 1.7.5 
+--- host isolated lib (guidedPLS 1.3.1, source install of GitHub tag v1.3.1 = commit e6c1678) ---
+guidedPLS: 1.3.1 at /home/koki/dev/ImageRegistration-experiments3/reviewer_response/v1.3.1_check/Rlib/guidedPLS 
+R: R version 4.5.1 (2025-06-13) 
+BLAS: /home/koki/anaconda3/envs/r-guidedpls/lib/libopenblasp-r0.3.30.so 
+LAPACK: /home/koki/anaconda3/envs/r-guidedpls/lib/libopenblasp-r0.3.30.so 
+--- GHCR container ghcr.io/rikenbit/guidedpls:e6c1678 (used for the toy cross-check only) ---
+guidedPLS 1.3.1 at /usr/local/lib/R/site-library; R Under development (2026-12-15 r91103); OpenBLAS 0.3.32 pthread; RANN 2.6.3 installed into work/Rlib_container
+NOTE: real-data runs could not use the container on this machine: singularity 3.8.6 (conda, no setuid, no squashfuse) extracts ~6 GB per exec and the disk was at 99-100%.
+--- timing environment ---
+OPENBLAS_NUM_THREADS=4 OMP_NUM_THREADS=4; host isolated lib (R 4.5.1, OpenBLAS 0.3.30); 32-core machine
+--- python ---
+python 3.10.14 | numpy 1.26.4 | pandas 2.3.3 | sklearn 1.7.2
+32
