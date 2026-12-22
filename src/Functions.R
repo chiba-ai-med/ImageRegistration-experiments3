@@ -52,6 +52,17 @@ kNNWarping <- function(out,
 	source_all_exp, source_anatomy, r=5, k=5){
 	scoreX1 <- apply(out$scoreX1, 2, scale)
 	scoreX2 <- apply(out$scoreX2, 2, scale)
+	# Numerically-zero singular-value axes carry solver-dependent noise that
+	# the column standardisation above inflates to unit variance, so cap r
+	# at the effective rank (relative threshold d_i / d_1 > 1e-8).
+	# guidedPLS() returns the SVD in $res; other fits may expose $d directly.
+	d <- if (!is.null(out$d)) out$d else out$res$d
+	if (!is.null(d)) {
+		if (!is.finite(d[1]) || d[1] <= 0) {
+			stop("kNNWarping: leading singular value is zero or non-finite")
+		}
+		r <- min(r, sum(d / d[1] > 1e-8))
+	}
 	r <- min(r, ncol(scoreX1), ncol(scoreX2))
 	nn <- nn2(data  = scoreX1[, seq(r)],
 	          query = scoreX2[, seq(r)], k = k)

@@ -69,17 +69,30 @@ def method_paths(best):
         "ir_anat_rigid": base / "ir_anat_rigid/warped.txt",
         "ir_anat_affine": base / "ir_anat_affine/warped.txt",
         "ir_anat_sitk_rigid": base / "ir_anat_sitk_rigid/warped.txt",
-        f"qgw ({best['qgw']})": base / f"qgw/{best['qgw']}/warped.txt",
+        # qGW: row-order-corrected output (08_qgw_verify_fix.py); the
+        # pre-fix warped.txt under output/ has misaligned rows
+        f"qgw ({best['qgw']})":
+            nb / f"qgw_fixed/{best['qgw']}/warped_markers.txt",
         f"frlc ({best['frlc']})": base / f"frlc/{best['frlc']}/warped.txt",
         f"lrgw ({best['lrgw']})": base / f"lrgw/{best['lrgw']}/warped.txt",
-        "guidedpls": base / "guidedpls/warped.txt",
+        # kidney guided-PLS: effective-rank rule (3 informative components);
+        # brain is unchanged (effective rank 118 >= 18)
+        "guidedpls": (nb / "guidedpls_effrank/warped_markers.txt"
+                      if DATASET == "kidney"
+                      else base / "guidedpls/warped.txt"),
         "metadata_baseline": warped_or_markers(nb / "metadata_baseline"),
         "guidedpls_classbalanced": warped_or_markers(
             nb / "guidedpls_classbalanced"),
         "guidedpls_coarse": warped_or_markers(nb / "guidedpls_coarse"),
         "aggpca": warped_or_markers(nb / "aggpca"),
         "aggpca_ls": warped_or_markers(nb / "aggpca_ls"),
+        "aggpca_official": warped_or_markers(nb / "aggpca_official"),
+        "aggpca_official_ls": warped_or_markers(nb / "aggpca_official_ls"),
     }
+    missing = [m for m, p in paths.items() if not p.exists()]
+    for m in missing:
+        print(f"note: {m} has no warped file ({paths[m]}); excluded "
+              "(kidney lrgw is the known degenerate case)")
     return {m: p for m, p in paths.items() if p.exists()}
 
 
@@ -195,7 +208,10 @@ def main():
                     [("guidedpls_classbalanced", "metadata_baseline"),
                      ("guidedpls_coarse", "metadata_baseline"),
                      ("aggpca", "metadata_baseline"),
-                     ("aggpca_ls", "metadata_baseline")]
+                     ("aggpca_ls", "metadata_baseline"),
+                     ("aggpca_official", "metadata_baseline"),
+                     ("aggpca_official_ls", "metadata_baseline"),
+                     ("aggpca_official", "aggpca_official_ls")]
                     if a in methods and b in methods])
         for a, b in comps:
             d = mean_cc[:, methods.index(a)] - mean_cc[:, methods.index(b)]
@@ -211,7 +227,8 @@ def main():
 
         if g == MAIN_GRID:
             for m in ["guidedpls", "metadata_baseline",
-                      "guidedpls_classbalanced", "aggpca", "aggpca_ls"]:
+                      "guidedpls_classbalanced", "aggpca", "aggpca_ls",
+                      "aggpca_official", "aggpca_official_ls"]:
                 if m not in methods:
                     continue
                 mi = methods.index(m)

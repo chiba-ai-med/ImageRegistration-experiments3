@@ -5,6 +5,33 @@ Suppl. kidney) addressing the referee comments that concern this repository.
 Nothing here modifies or overwrites the published pipeline outputs under
 `output/` or `plot/`; everything new lives in `reviewer_response/`.
 
+> **Update 2026-12-22** (see `docs/final_revision_v131.md` for the full
+> record). Three corrections now supersede some numbers below:
+> 1. **qGW row order.** `src/myqgw.py` saved warped rows in
+>    cluster-concatenated target order, not the original spot order
+>    (proof + fix tests: `scripts/07_qgw_roworder_test.py`; verified plan
+>    reuse + corrected outputs: `scripts/08_qgw_verify_fix.py` →
+>    `reviewer_response/output/{ds}/qgw_fixed/`). Corrected mean CC: brain −0.034
+>    (best ε=1E+11; was +0.014) — OT still fails on brain — but kidney
+>    **+0.475 [0.410, 0.539]** (all ε; was −0.034): on kidney, qGW does
+>    recover the cortex/medulla axis, though it stays well below the
+>    metadata baseline 0.631 and guided-PLS 0.779
+>    (paired guided-PLS − qGW +0.303 [0.233, 0.373]).
+> 2. **Official `aggrPCA()` (guidedPLS 1.3.1) is now the main
+>    aggregated-PCA comparison** (`scripts/09`–`10`, outputs
+>    `aggpca_official{,_ls}`). It uses only categories present on both
+>    sides (brain 117/194). Brain: unit 0.297 [0.271, 0.322]
+>    (guided-PLS − unit +0.040 [0.028, 0.052], i.e. guided-PLS is higher),
+>    LS 0.357 [0.340, 0.374] (guided-PLS − LS −0.020 [−0.042, +0.001],
+>    CI spans 0). The earlier "LS fails below the baseline" was an artifact
+>    of the union-category zero-fill port (kept below as sensitivity).
+>    Kidney: unchanged (all 4 categories shared on both sides).
+> 3. **Kidney guided-PLS uses the effective-rank rule** (d_i/d_1 > 1e-8 →
+>    3 informative components; the 4th singular value is numerically zero
+>    and its axis solver-dependent): CC 0.7788 [0.762, 0.788]
+>    (was 0.7796 with the arbitrary 4th axis included). All kidney
+>    conclusions are unchanged. Brain is unaffected (effective rank 118).
+
 ## Reviewer comments vs. status in this repo
 
 | # | Comment (abridged) | Reviewer | Status here |
@@ -187,12 +214,14 @@ Same pipeline on the kidney data (12,275 source spots × 422 lipids;
 177,369 target spots; 4 anatomy categories, all shared; 1 marker pair
 FA 22:6 × Slc27a2):
 
-- guided-PLS CC 0.780 [0.761, 0.790] > metadata-only baseline 0.631
+- guided-PLS CC 0.779 [0.762, 0.788] (effective-rank rule, 3 informative
+  components; see update above) > metadata-only baseline 0.631
   [0.584, 0.659]; the 95% CI of the paired difference, +0.148
-  [0.127, 0.178], does not span 0, and is stable across the three block
+  [0.125, 0.179], does not span 0, and is stable across the three block
   sizes.
-- Class-balanced variant: 0.731 — again slightly below the original but far
-  above the baseline (+0.101 [0.074, 0.135] over the baseline).
+- Class-balanced variant: 0.742 (3 components, same effective-rank rule) —
+  again slightly below the original but far above the baseline
+  (+0.111 [0.085, 0.146] over the baseline).
 - Metadata-aggregated PCA (unit): 0.776 [0.764, 0.787] — indistinguishable
   from guided-PLS by this analysis (paired difference guided-PLS − aggPCA
   +0.003 [−0.013, +0.018], CI spans 0 at every block size) and clearly above

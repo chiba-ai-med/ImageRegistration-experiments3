@@ -147,9 +147,17 @@ def r_scale(M):
     return (M - M.mean(axis=0)) / M.std(axis=0, ddof=1)
 
 
-def knn_warp(scoreX1, scoreX2, X1, r, k):
+def knn_warp(scoreX1, scoreX2, X1, r, k, d=None):
     s1 = r_scale(scoreX1)
     s2 = r_scale(scoreX2)
+    if d is not None:
+        # same effective-rank cap as src/Functions.R::kNNWarping:
+        # standardising a numerically-zero singular-value axis inflates
+        # solver-dependent noise to unit variance
+        if not np.isfinite(d[0]) or d[0] <= 0:
+            raise ValueError("knn_warp: leading singular value is zero "
+                             "or non-finite")
+        r = min(r, int((np.asarray(d) / d[0] > 1e-8).sum()))
     r = min(r, s1.shape[1], s2.shape[1])
     nn = NearestNeighbors(n_neighbors=k, algorithm="kd_tree").fit(s1[:, :r])
     _, idx = nn.kneighbors(s2[:, :r])
@@ -173,7 +181,7 @@ def main():
     print(f"X1 {X1.shape}  X2 {X2.shape}  Y1 {Y1.shape}  Y2 {Y2.shape}")
 
     scoreX1, scoreX2, S, M, _, _ = guided_pls_scores(X1, X2, Y1, Y2)
-    warped, idx = knn_warp(scoreX1, scoreX2, X1, R_PARAM, K_PARAM)
+    warped, idx = knn_warp(scoreX1, scoreX2, X1, R_PARAM, K_PARAM, d=S)
 
     mk = MARKERS[DATASET]
     cc = cor_combination(warped, X2, feat1, feat2, mk["source"], mk["target"])

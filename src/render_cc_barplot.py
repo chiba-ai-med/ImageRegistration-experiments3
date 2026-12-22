@@ -57,11 +57,21 @@ def _read_cc(path):
     return df.iloc[:, 1:].values.flatten()
 
 
+# qGW correlations come from the row-order-corrected outputs
+# (reviewer_response/scripts/08_qgw_verify_fix.py); the pre-fix cc.csv under
+# output/ compared warped rows against the wrong target spots.
+QGW_FIXED = "reviewer_response/output/{dataset}/qgw_fixed/{p}/cc.csv"
+# kidney guided-PLS uses the effective-rank rule (3 informative components;
+# see reviewer_response/scripts/11_guidedpls_effrank.R); brain is unchanged.
+GUIDEDPLS_EFFRANK = \
+    "reviewer_response/output/kidney/guidedpls_effrank/cc.csv"
+
+
 def _collect(dataset):
     out = {}
     for p in QGW_PARAMS:
         out.setdefault("qgw", []).extend(
-            _read_cc(f"output/{dataset}/qgw/{p}/cc.csv"))
+            _read_cc(QGW_FIXED.format(dataset=dataset, p=p)))
     for p in FRLC_PARAMS:
         out.setdefault("frlc", []).extend(
             _read_cc(f"output/{dataset}/frlc/{p}/cc.csv"))
@@ -70,6 +80,9 @@ def _collect(dataset):
             _read_cc(f"output/{dataset}/lrgw/{p}/cc.csv"))
     for m in METHODS:
         if m in ("qgw", "frlc", "lrgw"):
+            continue
+        if m == "guidedpls" and dataset == "kidney":
+            out[m] = list(_read_cc(GUIDEDPLS_EFFRANK))
             continue
         out[m] = list(_read_cc(f"output/{dataset}/{m}/cc.csv"))
     return out

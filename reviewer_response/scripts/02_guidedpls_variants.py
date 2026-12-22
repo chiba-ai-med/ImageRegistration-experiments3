@@ -46,13 +46,22 @@ def effective_rank(S, tol_frac=0.01):
 def run_variant(name, X1, X2, Y1, Y2, feat1, feat2, mk, class_balanced=False):
     scoreX1, scoreX2, S, M, YX1s, YX2s = rep.guided_pls_scores(
         X1, X2, Y1, Y2, class_balanced=class_balanced)
-    warped, idx = rep.knn_warp(scoreX1, scoreX2, X1, rep.R_PARAM, rep.K_PARAM)
+    warped, idx = rep.knn_warp(scoreX1, scoreX2, X1, rep.R_PARAM,
+                               rep.K_PARAM, d=S)
     cc = rep.cor_combination(warped, X2, feat1, feat2,
                              mk["source"], mk["target"])
     outdir = OUTBASE / name
     outdir.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame(warped, columns=feat1).to_csv(outdir / "warped.txt",
-                                               index=False)
+    if DATASET == "kidney":
+        # kidney matrices are trimmed to marker columns to save disk
+        # (reviewer_response convention); never leave a full warped.txt
+        # next to warped_markers.txt, downstream readers prefer the former
+        i1 = [feat1.index(m) for m in mk["source"]]
+        pd.DataFrame(warped[:, i1], columns=mk["source"]).to_csv(
+            outdir / "warped_markers.txt", index=False)
+    else:
+        pd.DataFrame(warped, columns=feat1).to_csv(outdir / "warped.txt",
+                                                   index=False)
     with open(outdir / "cc.csv", "w") as fh:
         for s in mk["source"]:
             vals = " ".join(repr(float(cc.loc[s, t])) for t in mk["target"])

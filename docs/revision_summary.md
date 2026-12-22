@@ -1,5 +1,7 @@
 # Revision 追加解析(空間ベンチマーク): 結果と考察(最終版)
 
+> **2026-12-22:** superseded in part by `docs/final_revision_v131.md` (qGW row-order fix, official aggrPCA as main aggregated-PCA comparison, kidney effective-rank rule). Numbers below reflect the state at commit 397f9c5.
+
 Bioinformatics BIOINF-2026-2613(Major Revision)の査読コメントに対応する、
 このリポジトリ(ImageRegistration-experiments3 = 本文 Fig. 3 ブレイン +
 Suppl. Fig. S 腎臓)での追加解析のまとめです。原稿と Response to Reviewers

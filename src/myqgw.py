@@ -138,12 +138,56 @@ for i in range(n_clusters):
     position = np.where(part1 == i)[0]
     t_source_exp += Ti.T @ source_exp[position, ]
 
+# Restore the original target spot order: the accumulated rows follow the
+# cluster-concatenated order of the local plans (all members of target
+# cluster 0 in ascending original index, then cluster 1, ...), which is NOT
+# the row order of the target expression matrix. See
+# reviewer_response/scripts/07_qgw_roworder_test.py for the proof that this
+# scatter, applied exactly once, is the correct restoration.
+target_order = np.concatenate(
+    [np.flatnonzero(part2 == j) for j in range(n_clusters)])
+assert np.array_equal(np.sort(target_order),
+                      np.arange(target_exp.shape[0])), \
+    "target_order must be a permutation covering every target row once"
+restored = np.empty_like(t_source_exp)
+restored[target_order, :] = t_source_exp
+
 # Save
 with open(outfile1, 'wb') as f:
     pickle.dump(T_global, f)
     pickle.dump(Ts_local, f)
     pickle.dump(log, f)
 
-out = pd.DataFrame(t_source_exp)
+# Sidecar: partitions, row order and input provenance, so stored plans can
+# be verified and reused without re-clustering.
+import hashlib
+import json
+
+
+def _sha256(path, chunk=1 << 22):
+    h = hashlib.sha256()
+    with open(path, 'rb') as fh:
+        while True:
+            b = fh.read(chunk)
+            if not b:
+                break
+            h.update(b)
+    return h.hexdigest()
+
+
+np.savez_compressed(outfile1 + '.sidecar.npz',
+                    part1=part1, part2=part2, target_order=target_order)
+with open(outfile1 + '.meta.json', 'w') as fh:
+    import ot as _ot
+    import sklearn as _sk
+    json.dump({
+        'input_sha256': {infile1: _sha256(infile1), infile2: _sha256(infile2)},
+        'epsilon': epsilon, 'use_log': use_log, 'n_clusters': n_clusters,
+        'row_order': 'warped rows restored to original target order',
+        'versions': {'numpy': np.__version__, 'POT': _ot.__version__,
+                     'sklearn': _sk.__version__},
+    }, fh, indent=1)
+
+out = pd.DataFrame(restored)
 out.columns = source_cols
 out.to_csv(outfile2, index=False)

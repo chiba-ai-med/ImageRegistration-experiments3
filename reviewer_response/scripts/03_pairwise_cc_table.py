@@ -33,7 +33,8 @@ IR_METHODS = ["ir_sum_rigid", "ir_sum_affine", "ir_sum_sitk_rigid",
               "ir_anat_rigid", "ir_anat_affine", "ir_anat_sitk_rigid"]
 NEW_METHODS = ["metadata_baseline", "guidedpls_classbalanced",
                "guidedpls_coarse", "guidedpls_replication",
-               "aggpca", "aggpca_ls"]
+               "aggpca", "aggpca_ls",            # union-194 sensitivity port
+               "aggpca_official", "aggpca_official_ls"]  # guidedPLS::aggrPCA
 
 
 def read_cc(path, method, param):
@@ -49,15 +50,29 @@ def read_cc(path, method, param):
 def main():
     rows = []
     base = ROOT / "output" / DATASET
+    nb = ROOT / "reviewer_response" / "output" / DATASET
+    # qGW: row-order-corrected values (08_qgw_verify_fix.py); the pre-fix
+    # cc.csv under output/ compared misaligned rows and must not be used
     for p in QGW_PARAMS:
-        rows.append(read_cc(base / "qgw" / p / "cc.csv", "qgw", p))
+        f = nb / "qgw_fixed" / p / "cc.csv"
+        if not f.exists():
+            raise FileNotFoundError(
+                f"{f} missing: run 08_qgw_verify_fix.py {DATASET}")
+        rows.append(read_cc(f, "qgw", p))
     for p in FRLC_PARAMS:
         rows.append(read_cc(base / "frlc" / p / "cc.csv", "frlc", p))
     for p in LRGW_PARAMS:
         rows.append(read_cc(base / "lrgw" / p / "cc.csv", "lrgw", p))
-    for m in IR_METHODS + ["guidedpls"]:
+    for m in IR_METHODS:
         rows.append(read_cc(base / m / "cc.csv", m, ""))
-    nb = ROOT / "reviewer_response" / "output" / DATASET
+    # guided-PLS: kidney uses the effective-rank rule (3 informative
+    # components; the stored 4-component result is a diagnostic), brain is
+    # unchanged (effective rank 118 >= 18)
+    if DATASET == "kidney":
+        rows.append(read_cc(nb / "guidedpls_effrank" / "cc.csv",
+                            "guidedpls", ""))
+    else:
+        rows.append(read_cc(base / "guidedpls" / "cc.csv", "guidedpls", ""))
     for m in NEW_METHODS:
         f = nb / m / "cc.csv"
         if f.exists():

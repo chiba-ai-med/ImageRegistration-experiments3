@@ -22,7 +22,7 @@ METHODS_BRAIN = [
     ("04_ir_anat_rigid",      "ir_anat_rigid",     False),
     ("05_ir_anat_affine",     "ir_anat_affine",    False),
     ("06_ir_anat_sitk_rigid", "ir_anat_sitk_rigid",False),
-    ("07_qGW",                "qgw/1E+10",         False),
+    ("07_qGW",  "reviewer_response/output/251208/qgw_fixed/1E+11/warped_markers.txt", False),
     ("08_FRLC",               "frlc/10",           False),
     ("09_LR-GW",              "lrgw/20",           False),
     ("10_guidedPLS",          "guidedpls",         False),
@@ -35,7 +35,7 @@ METHODS_KIDNEY = [
     ("04_ir_anat_rigid",      "ir_anat_rigid",     False),
     ("05_ir_anat_affine",     "ir_anat_affine",    False),
     ("06_ir_anat_sitk_rigid", "ir_anat_sitk_rigid",False),
-    ("07_qGW",                "qgw/1E+10",         False),
+    ("07_qGW",  "reviewer_response/output/kidney/qgw_fixed/1E+10/warped_markers.txt", False),
     ("08_FRLC",               "frlc/20",           False),
     ("10_guidedPLS",          "guidedpls",         False),
 ]
@@ -99,8 +99,16 @@ def render(dataset, methods, marker, s):
     print(f"  wrote {out}", flush=True)
 
     # per-method panels
+    only = globals().get("ONLY_LABEL")
     for label, subpath, _ in methods:
-        warped_path = f"output/{dataset}/{subpath}/warped.txt"
+        if only and label != only:
+            continue
+        # entries may name a reviewer_response file directly (e.g. the
+        # row-order-corrected qGW warped markers)
+        if subpath.startswith("reviewer_response/"):
+            warped_path = subpath
+        else:
+            warped_path = f"output/{dataset}/{subpath}/warped.txt"
         try:
             df = pd.read_csv(warped_path)
         except FileNotFoundError:
@@ -127,5 +135,6 @@ def render(dataset, methods, marker, s):
 if __name__ == "__main__":
     s_brain = int(sys.argv[1]) if len(sys.argv) > 1 else 50
     s_kidney = int(sys.argv[2]) if len(sys.argv) > 2 else 180
+    ONLY_LABEL = sys.argv[3] if len(sys.argv) > 3 else None
     render("251208", METHODS_BRAIN, "HexCer.42.1.O2", s_brain)
     render("kidney", METHODS_KIDNEY, "FA.22.6",       s_kidney)
