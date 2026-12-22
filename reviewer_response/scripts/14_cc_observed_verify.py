@@ -165,8 +165,28 @@ def verify():
             verdict = "old_ok"
         else:
             verdict = "replace_with_verified"
-        stage = ("parsing" if parse_diff_vals > 0 else "implementation") \
-            if verdict == "replace_with_verified" else ""
+        # First-divergence stage, decided from evidence rather than from
+        # the mere existence of parse differences:
+        # - "no_legacy_cc": no stored cc.csv value exists -> the old value
+        #   cannot be checked (history, not a defect of the current data);
+        # - "parse_only": the old value IS reproduced from the current
+        #   warped file under default parsing (|old - cc_default| <= TOL)
+        #   -> the divergence really is the float parser;
+        # - "not_reproduced_from_current_warped": the old value matches
+        #   neither parsing of the stored warped values -> it was computed
+        #   against something else (e.g. a pre-rerun output). No further
+        #   cause is asserted here.
+        stage = ""
+        if verdict == "replace_with_verified":
+            if len(both) == 0:
+                stage = "no_legacy_cc"
+            else:
+                max_old_vs_def = max(
+                    abs(r["cc_old"] - r["cc_default_parse"]) for r in sub
+                    if np.isfinite(r["cc_old"])
+                    and np.isfinite(r["cc_default_parse"]))
+                stage = ("parse_only" if max_old_vs_def <= TOL_OLD
+                         else "not_reproduced_from_current_warped")
         def _nm(vals):
             vals = [v for v in vals if np.isfinite(v)]
             return float(np.mean(vals)) if vals else np.nan

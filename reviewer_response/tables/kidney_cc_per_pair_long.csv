@@ -10,10 +10,10 @@ frlc,10,FA.22.6,Slc27a2,-0.0002244282736274,verified_recompute
 frlc,20,FA.22.6,Slc27a2,0.0006378620471099,verified_recompute
 frlc,30,FA.22.6,Slc27a2,-0.0030579508662994,verified_recompute
 frlc,50,FA.22.6,Slc27a2,0.0001059036301171,verified_recompute
-lrgw,10,FA.22.6,Slc27a2,,cc.csv
-lrgw,20,FA.22.6,Slc27a2,,cc.csv
-lrgw,30,FA.22.6,Slc27a2,,cc.csv
-lrgw,50,FA.22.6,Slc27a2,,cc.csv
+lrgw,10,FA.22.6,Slc27a2,,invalid:unusable_columns('FA.22.6')
+lrgw,20,FA.22.6,Slc27a2,,invalid:missing_warped(output/kidney/lrgw/20/warped.txt)
+lrgw,30,FA.22.6,Slc27a2,,invalid:unusable_columns('FA.22.6')
+lrgw,50,FA.22.6,Slc27a2,,invalid:unusable_columns('FA.22.6')
 ir_sum_rigid,,FA.22.6,Slc27a2,0.0049833255735249,cc.csv
 ir_sum_affine,,FA.22.6,Slc27a2,0.0099322401460857,cc.csv
 ir_sum_sitk_rigid,,FA.22.6,Slc27a2,0.0014480716698564,cc.csv

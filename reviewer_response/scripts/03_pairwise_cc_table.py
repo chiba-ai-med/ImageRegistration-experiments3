@@ -62,10 +62,16 @@ def main():
             raise FileNotFoundError(
                 f"{f} missing: run 08_qgw_verify_fix.py {DATASET}")
         rows.append(read_cc(f, "qgw", p))
-    for p in FRLC_PARAMS:
-        rows.append(read_cc(base / "frlc" / p / "cc.csv", "frlc", p))
-    for p in LRGW_PARAMS:
-        rows.append(read_cc(base / "lrgw" / p / "cc.csv", "lrgw", p))
+    # frlc / lrgw legacy cc.csv files are read only as "history": their
+    # values are stale (evaluated against pre-rerun warped outputs) and
+    # every value is replaced below from the verified check table. A
+    # missing legacy file is therefore tolerated for these methods — it
+    # only means the old value cannot be cross-checked (no_legacy_cc).
+    for m, params in (("frlc", FRLC_PARAMS), ("lrgw", LRGW_PARAMS)):
+        for p in params:
+            f = base / m / p / "cc.csv"
+            if f.exists():
+                rows.append(read_cc(f, m, p))
     for m in IR_METHODS:
         rows.append(read_cc(base / m / "cc.csv", m, ""))
     # guided-PLS: kidney uses the effective-rank rule (3 informative
@@ -91,22 +97,112 @@ def main():
     # old-vs-new differences live in {ds}_cc_observed_check.csv.
     long["cc_source"] = "cc.csv"
     chk_path = TABLES / f"{DATASET}_cc_observed_check.csv"
-    if chk_path.exists():
-        chk = pd.read_csv(chk_path, dtype={"parameter": str})
-        vmap = {(r["method"], r["parameter"], r["source_marker"],
-                 r["target_marker"]): r["cc_roundtrip"]
-                for _, r in chk.iterrows()}
-        key = list(zip(long["method"], long["parameter"].astype(str),
-                       long["source_marker"], long["target_marker"]))
-        hit = [k in vmap for k in key]
-        long.loc[hit, "cc"] = [vmap[k] for k, h in zip(key, hit) if h]
-        long.loc[hit, "cc_source"] = "verified_recompute"
-        n_rep = int(np.sum(hit))
-        print(f"overlaid {n_rep} verified observed values from "
-              f"{chk_path.name}")
-    else:
-        print(f"note: {chk_path.name} not found — OT values are the "
-              "stored cc.csv ones (run 14_cc_observed_verify.py first)")
+    sum_path = TABLES / f"{DATASET}_cc_observed_summary.csv"
+    # The verified check/summary tables (14_cc_observed_verify.py) are
+    # REQUIRED and authoritative for every OT candidate: without them the
+    # stale cc.csv values would silently re-enter the aggregation.
+    for p in (chk_path, sum_path):
+        if not p.exists():
+            raise FileNotFoundError(
+                f"{p} missing — run 14_cc_observed_verify.py {DATASET} "
+                "first; refusing to aggregate OT values from the stale "
+                "cc.csv files")
+    chk = pd.read_csv(chk_path, dtype={"parameter": str})
+    summ = pd.read_csv(sum_path, dtype={"parameter": str})
+    expected = ([("qgw", p) for p in QGW_PARAMS]
+                + [("frlc", p) for p in FRLC_PARAMS]
+                + [("lrgw", p) for p in LRGW_PARAMS])
+    errs = []
+    scand = list(zip(summ["method"], summ["parameter"]))
+    for c in expected:
+        n = scand.count(c)
+        if n == 0:
+            errs.append(f"summary lacks candidate {c}")
+        elif n > 1:
+            errs.append(f"summary lists candidate {c} {n} times")
+    for c in set(scand) - set(expected):
+        errs.append(f"summary has unexpected candidate {c}")
+    VALID = {"old_ok", "replace_with_verified"}
+    verdict = dict(zip(scand, summ["verdict"]))
+    note = dict(zip(scand, summ["note"].fillna("")))
+    # per-candidate pair sets in the check table: unique, and identical
+    # across all valid candidates
+    ckey = list(zip(chk["method"], chk["parameter"],
+                    chk["source_marker"], chk["target_marker"]))
+    dup = pd.Series(ckey).duplicated()
+    if dup.any():
+        errs.append(f"check table has {int(dup.sum())} duplicate "
+                    f"(method,parameter,pair) rows, e.g. "
+                    f"{ckey[int(np.flatnonzero(dup)[0])]}")
+    pair_sets = {}
+    for (m, p), g in chk.groupby(["method", "parameter"]):
+        pair_sets[(m, p)] = set(zip(g["source_marker"], g["target_marker"]))
+    valid_cands = [c for c in expected if verdict.get(c) in VALID]
+    ref_pairs = None
+    for c in valid_cands:
+        if c not in pair_sets:
+            errs.append(f"candidate {c} is valid in the summary but has "
+                        "no rows in the check table")
+            continue
+        if ref_pairs is None:
+            ref_pairs, ref_c = pair_sets[c], c
+        elif pair_sets[c] != ref_pairs:
+            errs.append(f"candidate {c} covers {len(pair_sets[c])} pairs "
+                        f"but {ref_c} covers {len(ref_pairs)}")
+    for c in set(pair_sets) - set(valid_cands):
+        errs.append(f"check table has rows for {c} which the summary "
+                    f"marks '{verdict.get(c, 'absent')}'")
+    if errs:
+        raise SystemExit(
+            f"[{DATASET}] verified-table reconciliation failed; nothing "
+            "written:\n  " + "\n  ".join(errs))
+
+    vmap = {k: v for k, v in zip(ckey, chk["cc_roundtrip"])}
+    # overlay verified values onto the legacy rows
+    key = list(zip(long["method"], long["parameter"].astype(str),
+                   long["source_marker"], long["target_marker"]))
+    hit = [k in vmap for k in key]
+    long.loc[hit, "cc"] = [vmap[k] for k, h in zip(key, hit) if h]
+    long.loc[hit, "cc_source"] = "verified_recompute"
+    # candidates that are valid but have no legacy rows at all (cc.csv
+    # deleted/never written): adopt the verified values directly — a
+    # missing old file blocks the cross-check, not the verified result
+    covered = set(k[:2] for k, h in zip(key, hit) if h)
+    add = []
+    for c in valid_cands:
+        if c not in covered:
+            g = chk[(chk["method"] == c[0]) & (chk["parameter"] == c[1])]
+            add.append(pd.DataFrame({
+                "method": c[0], "parameter": c[1],
+                "source_marker": g["source_marker"].values,
+                "target_marker": g["target_marker"].values,
+                "cc": g["cc_roundtrip"].values,
+                "cc_source": "verified_recompute(no_legacy_cc)"}))
+            print(f"candidate {c}: no legacy cc.csv rows — verified "
+                  "values adopted directly")
+    if add:
+        long = pd.concat([long] + add, ignore_index=True)
+    # explicitly invalid candidates: their stale cc.csv numbers (if any
+    # survived into `long`) must not be aggregated — set cc to NA with the
+    # recorded reason. NA here means "no valid output", not a CC of 0.
+    for c in expected:
+        if verdict.get(c) not in VALID:
+            m = (long["method"] == c[0]) & \
+                (long["parameter"].astype(str) == c[1])
+            long.loc[m, "cc"] = np.nan
+            long.loc[m, "cc_source"] = \
+                f"invalid:{verdict.get(c)}({note.get(c)})"
+    # any legacy OT row the check table does not cover and the summary
+    # does not invalidate would be a silent re-entry path — forbid it
+    ot = long["method"].isin(["qgw", "frlc", "lrgw"])
+    stale = ot & (long["cc_source"] == "cc.csv")
+    if stale.any():
+        raise SystemExit(
+            f"[{DATASET}] {int(stale.sum())} OT rows (e.g. "
+            f"{long.loc[stale, ['method', 'parameter']].iloc[0].tolist()}) "
+            "are neither verified nor explicitly invalidated")
+    n_rep = int(np.sum(hit))
+    print(f"overlaid {n_rep} verified observed values from {chk_path.name}")
     long.to_csv(TABLES / f"{DATASET}_cc_per_pair_long.csv", index=False)
 
     # best parameter per OT method by mean cc (documented choice for the

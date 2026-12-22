@@ -77,7 +77,7 @@ guided-PLS 0.779 より明確に下（対応差 guided-PLS − qGW = 観測 +0.3
 | 手法 | mean CC [95% CI] | guided-PLS (0.338) との対応差 |
 |---|---|---|
 | aggrPCA unit（公式） | 0.297 [0.271, 0.322] | 観測 +0.041、CI [0.028, 0.052] → **guided-PLS が有意に上** |
-| aggrPCA LS（公式） | 0.357 [0.340, 0.374] | −0.020 [−0.042, +0.001] → **区別不能（CIが0を跨ぐ）** |
+| aggrPCA LS（公式） | 0.358 [0.340, 0.374] | −0.020 [−0.042, +0.001] → **区別不能（CIが0を跨ぐ）** |
 | （参考）旧 unit 移植版 | 0.350 | −0.013 [−0.034, +0.008]（区別不能） |
 | （参考）旧 LS 移植版 | 0.103 | baseline未満 |
 
@@ -161,8 +161,10 @@ guided-PLS 0.779 より明確に下（対応差 guided-PLS − qGW = 観測 +0.3
 #    `{251208,kidney}` のブレース展開は「2 個の引数を 1 回の起動に渡す」
 #    だけで 2 番目は無視されるため使わないこと。必ずループで回す:
 for ds in 251208 kidney; do
+  ~/anaconda3/envs/pytorch/bin/python3 reviewer_response/scripts/14_cc_observed_verify.py "$ds"
   ~/anaconda3/envs/pytorch/bin/python3 reviewer_response/scripts/03_pairwise_cc_table.py "$ds"
   ~/anaconda3/envs/pytorch/bin/python3 reviewer_response/scripts/04_spatial_block_bootstrap.py "$ds"
+  ~/anaconda3/envs/pytorch/bin/python3 reviewer_response/scripts/14_cc_observed_verify.py "$ds" --crosscheck
   ~/anaconda3/envs/pytorch/bin/python3 reviewer_response/scripts/05_figures.py "$ds"
 done
 # 出力先: 03/04 → reviewer_response/tables/{ds}_*.csv、
@@ -290,7 +292,8 @@ and the aggregated-PCA sentence —
 > of the difference spans zero at the main block size (−0.042 to +0.001),
 > while at the finest block size it lies on the least-squares side
 > (−0.036 to −0.004). The unit-norm projection was lower (0.297;
-> guided-PLS − unit +0.041, CI +0.028 to +0.052 at every block size)."
+> guided-PLS − unit is positive at every block size; at the main 10×10
+> grid +0.041, CI +0.028 to +0.052)."
 
 （注: 「statistically indistinguishable」「equivalent」「always superior」の
 類いの表現は使わない — 主グリッドでは CI が 0 を跨ぎ、14×14 では LS 側に
@@ -320,7 +323,7 @@ improves qGW on the kidney pair (−0.03 → 0.475) and slightly lowers it on
 the brain pair (+0.01 → −0.03); no conclusion about guided-PLS changes. We
 also adopted the official `aggrPCA()` implementation (shared categories
 only), which revises the aggregated-PCA LS result on the brain pair
-(0.103 → 0.357): the earlier failure was caused by our union-category port,
+(0.103 → 0.358): the earlier failure was caused by our union-category port,
 not by the LS projection itself. We report both versions.
 
 ## 7. 再計算と再利用の範囲

@@ -22,7 +22,7 @@ Nothing here modifies or overwrites the published pipeline outputs under
 >    `aggpca_official{,_ls}`). It uses only categories present on both
 >    sides (brain 117/194). Brain: unit 0.297 [0.271, 0.322]
 >    (guided-PLS − unit: observed +0.041, 95% CI [0.028, 0.052], i.e. guided-PLS is higher),
->    LS 0.357 [0.340, 0.374] (guided-PLS − LS −0.020 [−0.042, +0.001],
+>    LS 0.358 [0.340, 0.374] (guided-PLS − LS −0.020 [−0.042, +0.001],
 >    CI spans 0). The earlier "LS fails below the baseline" was an artifact
 >    of the union-category zero-fill port (kept below as sensitivity).
 >    Kidney: unchanged (all 4 categories shared on both sides).
@@ -161,7 +161,9 @@ before kNN; the two chains are never mixed).
 Brain (observed means; post-selection 95% paired block-bootstrap CIs of the
 difference, main 10×10 grid):
 - **unit scores 0.297** — guided-PLS (0.338) is higher; the difference
-  (observed +0.041, 95% CI [0.028, 0.052]) does not span 0 at any block size.
+  is positive at all three block sizes; the quoted 95% CI
+  [0.028, 0.052] (observed +0.041) is the main 10×10 grid — the 6×6 and
+  14×14 CIs are [0.022, 0.054] and [0.031, 0.051].
 - **LS scores 0.358** — on par with guided-PLS; the difference
   −0.020 [−0.042, +0.001] spans 0 at the main grid (and at 6×6), but at
   14×14 it is −0.020 [−0.036, −0.004], leaning toward LS. So the data do
@@ -325,10 +327,19 @@ $PY reviewer_response/scripts/00_replicate_guidedpls.py 251208   # validation
 $PY reviewer_response/scripts/01_metadata_baseline.py  251208
 $PY reviewer_response/scripts/02_guidedpls_variants.py 251208
 $PY reviewer_response/scripts/06_aggpca.py             251208   # before 03
+# For a FRESH aggregation run (per tissue, in this order): 14 first builds
+# the verified check/summary tables from the stored warped values (heavy
+# reads); 03 refuses to run without them (stale-cc.csv guard).
+$PY reviewer_response/scripts/14_cc_observed_verify.py 251208   # heavy; writes {ds}_cc_observed_{check,summary}.csv
 $PY reviewer_response/scripts/03_pairwise_cc_table.py  251208
 $PY reviewer_response/scripts/04_spatial_block_bootstrap.py 251208
+$PY reviewer_response/scripts/14_cc_observed_verify.py 251208 --crosscheck  # light; re-checks 03/04/figure inputs agree
 $PY reviewer_response/scripts/05_figures.py 251208
 # same with "kidney" (coarse-label variant is skipped automatically: no hierarchy)
+# To RE-CHECK existing tables only (no fresh aggregation), run just the
+# --crosscheck step. qGW provenance: stored pre-fix plans go through
+# 08_qgw_verify_fix.py ONCE; future post-fix myqgw outputs go through
+# 12_qgw_ingest_fixed.py instead — never both on the same output.
 ```
 
 Inputs used: `data/{251208,kidney}/{source,target}/*` and the **cached**

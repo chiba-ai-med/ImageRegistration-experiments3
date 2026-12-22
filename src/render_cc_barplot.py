@@ -74,14 +74,33 @@ GUIDEDPLS_EFFRANK = \
 OBSERVED_CHECK = "reviewer_response/tables/{dataset}_cc_observed_check.csv"
 
 
+OBSERVED_SUMMARY = "reviewer_response/tables/{dataset}_cc_observed_summary.csv"
+_VALID_VERDICTS = {"old_ok", "replace_with_verified"}
+
+
 def _verified_cc(dataset, method, param):
+    """Verified per-pair CCs for one OT candidate.
+
+    An empty result is allowed ONLY when the summary table explicitly
+    marks the candidate invalid (e.g. kidney LR-GW: missing/degenerate
+    output) — then it contributes no values, never a fabricated 0. A
+    candidate simply absent from the check table without such a verdict
+    is an inconsistency (e.g. a partially (re)generated table) and is an
+    error, not an NA."""
     chk = pd.read_csv(OBSERVED_CHECK.format(dataset=dataset),
                       dtype={"parameter": str})
     sub = chk[(chk.method == method) & (chk.parameter == str(param))]
     if len(sub) == 0:
-        # candidate with no usable stored output (e.g. kidney LR-GW):
-        # contributes no values, never a fabricated 0
-        return np.array([], dtype=float)
+        summ = pd.read_csv(OBSERVED_SUMMARY.format(dataset=dataset),
+                           dtype={"parameter": str})
+        srow = summ[(summ.method == method)
+                    & (summ.parameter == str(param))]
+        if len(srow) == 1 and srow["verdict"].iloc[0] not in _VALID_VERDICTS:
+            return np.array([], dtype=float)   # explicitly invalid
+        raise SystemExit(
+            f"[{dataset}] {method}/{param}: no rows in the check table "
+            "and no invalidating verdict in the summary — rerun "
+            "14_cc_observed_verify.py before plotting")
     return sub["cc_roundtrip"].to_numpy(dtype=float)
 
 

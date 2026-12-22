@@ -85,12 +85,27 @@ def _role_of(path_str):
     return "source" if is_src else "target"
 
 
+def _csv_data_rows(path):
+    """Count data rows of a CSV (lines minus header), independently of any
+    DataFrame reader, so sidecar lengths are checked against the actual
+    file and not against each other."""
+    n = 0
+    with open(path, "rb") as fh:
+        for _ in fh:
+            n += 1
+    return n - 1
+
+
 def verify_fixed_dir(d, n_clusters=N_CLUSTERS, expect_hashes=None,
-                     expect_epsilon=None, expect_use_log=None):
+                     expect_epsilon=None, expect_use_log=None,
+                     expect_rows=None):
     """Return (sidecar, meta) if `d` is a consistent post-fix output.
     expect_hashes: {'source': sha256, 'target': sha256} computed by the
-    caller from the current input files. Raises ProvenanceError on any
-    missing or failed check (including for legacy outputs)."""
+    caller from the current input files. expect_rows: {'source': n1,
+    'target': n2} row counts obtained independently from the current
+    CSVs; part1 must label every source row and part2/target_order every
+    target row. Raises ProvenanceError on any missing or failed check
+    (including for legacy outputs)."""
     d = Path(d)
     meta_p = d / "plan.pkl.meta.json"
     side_p = d / "plan.pkl.sidecar.npz"
@@ -155,11 +170,31 @@ def verify_fixed_dir(d, n_clusters=N_CLUSTERS, expect_hashes=None,
     for name, part in (("part1", part1), ("part2", part2)):
         if part.ndim != 1 or part.shape[0] < 1:
             raise ProvenanceError(f"{d}: {name} is empty or not 1-D")
+        if not (np.issubdtype(part.dtype, np.integer)
+                or (np.isfinite(part).all()
+                    and np.array_equal(part, np.floor(part)))):
+            raise ProvenanceError(
+                f"{d}: {name} labels are not integers (dtype {part.dtype})")
         if part.min() < 0 or part.max() >= n_clusters:
             raise ProvenanceError(
                 f"{d}: {name} labels outside [0, {n_clusters})")
+    if expect_rows is not None:
+        for name, part, role in (("part1", part1, "source"),
+                                 ("part2", part2, "target")):
+            want = expect_rows.get(role)
+            if want is None:
+                raise ProvenanceError(
+                    f"caller gave no expected {role} row count")
+            if part.shape[0] != want:
+                raise ProvenanceError(
+                    f"{d}: {name} has {part.shape[0]} labels but the "
+                    f"{role} CSV has {want} data rows — the plan does not "
+                    "belong to these inputs")
     order = np.asarray(sc["target_order"])
     n2 = part2.shape[0]
+    if order.shape[0] != n2:
+        raise ProvenanceError(
+            f"{d}: target_order length {order.shape[0]} != part2 length {n2}")
     if not np.array_equal(np.sort(order), np.arange(n2)):
         raise ProvenanceError(f"{d}: target_order is not a permutation")
     if not np.array_equal(order, canonical_target_order(part2, n_clusters)):
@@ -185,16 +220,19 @@ def ingest(ds, eps, src_dir=None, out_base=None, data_dir=None,
     src_csv = data_dir / "source" / "all_exp.csv"
     tgt_csv = data_dir / "target" / "all_exp.csv"
     expect = {"source": sha256_file(src_csv), "target": sha256_file(tgt_csv)}
+    nrows = {"source": _csv_data_rows(src_csv),
+             "target": _csv_data_rows(tgt_csv)}
     sc, meta = verify_fixed_dir(src_dir, n_clusters, expect_hashes=expect,
                                 expect_epsilon=float(str(eps)),
-                                expect_use_log=use_log)
+                                expect_use_log=use_log,
+                                expect_rows=nrows)
 
     W = cc_stats.read_cols_roundtrip(src_dir / "warped.txt", mk["source"],
                                      rep.r_make_names)
-    if W.shape[0] != sc["part2"].shape[0]:
+    if W.shape[0] != nrows["target"]:
         raise ProvenanceError(
-            f"{src_dir}: warped rows {W.shape[0]} != n2 "
-            f"{sc['part2'].shape[0]}")
+            f"{src_dir}: warped has {W.shape[0]} rows but the target CSV "
+            f"has {nrows['target']} data rows")
     T = cc_stats.read_cols_roundtrip(tgt_csv, mk["target"],
                                      rep.r_make_names)
     if T.shape[0] != W.shape[0]:
@@ -226,6 +264,8 @@ def ingest(ds, eps, src_dir=None, out_base=None, data_dir=None,
 def selftest():
     rng = np.random.default_rng(3)
     ncl = 3
+    # deliberately ASYMMETRIC healthy sizes: 5 source rows / 8 target rows
+    part1 = np.array([0, 2, 1, 0, 1])         # one label per source row
     part2 = np.array([2, 0, 1, 0, 2, 1, 0, 1])
     n2 = part2.shape[0]
     order = canonical_target_order(part2, ncl)
@@ -272,13 +312,16 @@ def selftest():
         m.update(over)
         return m
 
-    def make_dir(tmp, name, warped, meta, sidecar=True, order_arr=None):
+    def make_dir(tmp, name, warped, meta, sidecar=True, order_arr=None,
+                 part1_arr=None):
         d = Path(tmp) / name
         d.mkdir()
         pd.DataFrame(warped, columns=mk["source"]).to_csv(
             d / "warped.txt", index=False)
         if sidecar:
-            np.savez(d / "plan.pkl.sidecar.npz", part1=part2, part2=part2,
+            np.savez(d / "plan.pkl.sidecar.npz",
+                     part1=part1 if part1_arr is None else part1_arr,
+                     part2=part2,
                      target_order=order if order_arr is None else order_arr)
         if meta is not None:
             (d / "plan.pkl.meta.json").write_text(json.dumps(meta))
@@ -296,7 +339,8 @@ def selftest():
         # (a) correct post-fix output: full end-to-end ingest
         d_ok = make_dir(tmp, "fixed", truth, make_meta(data))
         cc = run(d_ok)
-        check("T1a end-to-end ingest: corr(A,G1)=+1 and corr(B,G2)=-1 "
+        check("T1a end-to-end ingest (asymmetric 5x8 sizes): "
+              "corr(A,G1)=+1 and corr(B,G2)=-1 "
               "despite reversed target CSV column order",
               np.isclose(cc[0, 0], 1.0) and np.isclose(cc[1, 1], -1.0))
         got = pd.read_csv(out / str(1e10) / "warped_markers.txt")
@@ -356,7 +400,20 @@ def selftest():
         d_sc2 = make_dir(tmp, "sc2", truth, make_meta(data),
                          order_arr=order[:-1])
         expect_error("T6b truncated target_order refused",
-                     lambda: run(d_sc2), "permutation")
+                     lambda: run(d_sc2), "target_order length")
+
+        # (f2) sidecar lengths vs the ACTUAL CSV row counts: only part1
+        # is wrong (the target side stays consistent) — this is exactly
+        # the inconsistency the old fixture carried silently
+        d_p1 = make_dir(tmp, "p1len", truth, make_meta(data),
+                        part1_arr=part2)       # 8 labels for 5 source rows
+        expect_error("T6c part1 length != source CSV rows refused",
+                     lambda: run(d_p1),
+                     "part1 has 8 labels but the source CSV has 5")
+        d_p1f = make_dir(tmp, "p1int", truth, make_meta(data),
+                         part1_arr=np.array([0.0, 2.0, 1.5, 0.0, 1.0]))
+        expect_error("T6d non-integer part1 labels refused",
+                     lambda: run(d_p1f), "not integers")
 
         # (g) legacy output (no sidecar): routed to 08
         d_leg = make_dir(tmp, "legacy", legacy, None, sidecar=False)

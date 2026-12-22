@@ -23,7 +23,10 @@ METHODS_BRAIN = [
     ("05_ir_anat_affine",     "ir_anat_affine",    False),
     ("06_ir_anat_sitk_rigid", "ir_anat_sitk_rigid",False),
     ("07_qGW",  "reviewer_response/output/251208/qgw_fixed/1E+11/warped_markers.txt", False),
-    ("08_FRLC",               "frlc/10",           False),
+    # OT panels show the per-method best-mean-CC setting from
+    # reviewer_response/tables/{ds}_best_ot_params.txt (verified values);
+    # _check_methods_against_best() enforces this at render time
+    ("08_FRLC",               "frlc/20",           False),
     ("09_LR-GW",              "lrgw/20",           False),
     ("10_guidedPLS",          "guidedpls",         False),
 ]
@@ -45,6 +48,42 @@ METHODS_KIDNEY = [
      "reviewer_response/output/kidney/guidedpls_effrank/warped_markers.txt",
      False),
 ]
+
+
+def _check_methods_against_best(dataset, methods):
+    """The OT slice panels must show the same best-mean-CC setting as the
+    tables/figures. Compare each OT entry against
+    reviewer_response/tables/{ds}_best_ot_params.txt and refuse to render
+    on any mismatch; a method whose best is NA must have no panel entry."""
+    best_path = Path(f"reviewer_response/tables/{dataset}_best_ot_params.txt")
+    best = {}
+    for line in best_path.read_text().splitlines():
+        if line.strip():
+            m, p = line.split("\t")
+            best[m] = p
+    panel = {}
+    for label, subpath, _ in methods:
+        if label == "07_qGW":
+            panel["qgw"] = subpath.split("/qgw_fixed/")[1].split("/")[0]
+        elif label == "08_FRLC":
+            panel["frlc"] = subpath.split("/")[-1]
+        elif label == "09_LR-GW":
+            panel["lrgw"] = subpath.split("/")[-1]
+    errs = []
+    for m in ("qgw", "frlc", "lrgw"):
+        want = best.get(m)
+        have = panel.get(m)
+        if want == "NA":
+            if have is not None:
+                errs.append(f"{m}: best is NA but panel uses '{have}'")
+        elif want is None:
+            errs.append(f"{m}: missing from {best_path}")
+        elif have is None:
+            errs.append(f"{m}: best is '{want}' but no panel entry exists")
+        elif have != want:
+            errs.append(f"{m}: panel uses '{have}' but best_ot_params says '{want}'")
+    if errs:
+        raise SystemExit(f"[{dataset}] panel/best_ot_params mismatch: " + "; ".join(errs))
 
 
 def _coords(x, y, dataset):
@@ -74,6 +113,7 @@ def _resolve_column(df_cols, marker):
 
 
 def render(dataset, methods, marker, s):
+    _check_methods_against_best(dataset, methods)
     name = "brain" if dataset == "251208" else dataset
     out_dir = Path(f"plot/Figures/supplementary/representative_panels/{name}")
     out_dir.mkdir(parents=True, exist_ok=True)
