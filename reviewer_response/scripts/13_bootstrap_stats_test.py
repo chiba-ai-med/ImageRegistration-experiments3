@@ -227,6 +227,20 @@ with tempfile.TemporaryDirectory() as td:
     check("T11 round_trip parse == correctly rounded float64 of the text",
           np.array_equal(rt, want11))
 
+# ---- T12: 14 must handle an undefined default-parser correlation.
+classify = import_module("14_cc_observed_verify").replacement_stage
+matched = dict(cc_old=0.25, cc_default_parse=0.25, cc_fsum=0.5)
+collapsed = dict(matched, cc_default_parse=np.nan)
+unmatched = "not_reproduced_from_current_warped"
+check("T12a kidney-like single pair: default CC undefined",
+      classify([collapsed]) == unmatched)
+check("T12b partial coverage cannot establish a parsing-only discrepancy",
+      classify([matched, collapsed]) == unmatched)
+check("T12c default parser reproduces every old CC",
+      classify([matched]) == "parse_only")
+check("T12d no legacy CC available",
+      classify([dict(collapsed, cc_old=np.nan)]) == "no_legacy_cc")
+
 # ---- T6: bar-plot summary distinguishes true-0 / single-obs / all-missing
 import importlib.util
 _spec = importlib.util.spec_from_file_location(

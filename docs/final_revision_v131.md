@@ -230,8 +230,8 @@ lrgw rank 20、腎 qgw 1E+10・frlc rank 20・lrgw NA。
 | 11 腎effrank: 有効ランク=3 assert、CC=0.7788275995 と 1e-9 で一致 | PASS |
 | 保存ファイルからの独立CC再計算（qgw両組織best、腎effrank） | 一致 |
 | 00_source パネルのバイト一致（レンダラ設定の同一性確認） | 一致 |
-| 12 ingest fixture 14項目（実 ingest() 経由: 逆順列ヘッダ +1/−1、旧版拒否、役割別ハッシュ照合（取り違え・分類不能含む）、ε/use_log/row_order 厳密照合、sidecar 不整合、二重復元の限界明示、拒否時無書込） | 全PASS |
-| 13 bootstrap統計 合成テスト 22項目（恒等重み＝直接Pearson、重複ブロック＝明示展開、大オフセット回帰（旧式はNaN/誤り）、厳密定数→NA（直接・恒等・全反復・target側）、量子化列＝正確 Pearson（Fraction）一致、符号反転、反復内定数→その反復のみNA、CI半数規則(999/1000)、round_trip パース正確性、棒グラフ要約の真0/単一観測/全欠損の区別） | 全PASS |
+| 12 ingest fixture 16項目（実 ingest() 経由: 逆順列ヘッダ +1/−1、旧版拒否、役割別ハッシュ照合（取り違え・分類不能含む）、ε/use_log/row_order 厳密照合、sidecar 不整合、二重復元の限界明示、拒否時無書込） | 全PASS |
+| 13 合成テスト 26項目（観測CCの乖離判定4項目、恒等重み＝直接Pearson、重複ブロック＝明示展開、大オフセット回帰（旧式はNaN/誤り）、厳密定数→NA（直接・恒等・全反復・target側）、量子化列＝正確 Pearson（Fraction）一致、符号反転、反復内定数→その反復のみNA、CI半数規則(999/1000)、round_trip パース正確性、棒グラフ要約の真0/単一観測/全欠損の区別） | 全PASS |
 | 04 無再標本化照合（全手法×全グリッドでブロック統計＝直接Pearson、`{ds}_bootstrap_obs_check.csv`） | 04 再実行時に assert |
 | `git diff --check` | 問題なし |
 
@@ -239,7 +239,8 @@ lrgw rank 20、腎 qgw 1E+10・frlc rank 20・lrgw NA。
 
 | 図 | ファイル | 変更 |
 |---|---|---|
-| Fig. 3a qGWパネル | `plot/Figures/main/Fig3a_brain_alignment_07_qGW.png` | 差し替え（縦縞アーティファクト消失; ε=1E+11）。他パネルは不変 |
+| Fig. 3a qGWパネル | `plot/Figures/main/Fig3a_brain_alignment_07_qGW.png` | 差し替え（縦縞アーティファクト消失; ε=1E+11） |
+| Fig. 3a FRLCパネル | `plot/Figures/main/Fig3a_brain_alignment_08_FRLC.png` | 差し替え（rank 20）。色は各パネルの最小値と最大値で正規化。Fig. 3b は全rankの集計 |
 | Fig. 3b CCバー | `plot/Figures/main/Fig3b_brain_cc_summary.png`（+PDF: `reviewer_response/figures/pdf/`） | qGW バーが −0.036±0.13 に（他は不変） |
 | Fig. S2a qGWパネル | `plot/Figures/supplementary/figS2_kidney/FigS2a_kidney_alignment_07_qGW.png` | 差し替え（皮質/髄質構造が出現; ε=1E+10） |
 | Fig. S2b CCバー | `...figS2_kidney/FigS2b_kidney_cc_summary.png`（+PDF） | qGW 0.475、guided-PLS 0.7788（視覚上は同じ高さ） |
@@ -283,9 +284,9 @@ baseline with —
 > therefore solver-dependent."
 
 **Results (brain):** qGW numbers change sign but not conclusion —
-> "All OT-based methods failed on the brain pair (mean CC between −0.05
-> and +0.06 across all regularisation settings and ranks; the best value,
-> OT-FRLC at rank 20, remains far below every label-guided method)."
+> "For the brain pair, mean correlations across the 40 marker pairs ranged
+> from −0.049 to 0.059 across OT methods and parameter settings.
+> OT-FRLC at rank 20 yielded the highest mean correlation among these settings."
 and the aggregated-PCA sentence —
 > "Aggregated PCA with least-squares projection performed comparably to
 > guided-PLS (mean CC 0.358 vs 0.338): the 95% paired block-bootstrap CI

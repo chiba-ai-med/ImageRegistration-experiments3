@@ -19,10 +19,10 @@ number of distinct values, the value range and the relative SD, so a
 quantisation-limited column (variation at the float64 rounding floor) is
 identifiable rather than guessed.
 
-Divergence staging: if cc_default != cc_roundtrip the difference enters
-at PARSING; if cc_old != cc_fsum beyond tolerance while parsing agrees,
-it enters in the original correlation implementation. cc_roundtrip must
-agree with cc_fsum (asserted per pair, tol 1e-9) or the row is flagged.
+Divergence staging: attribute a discrepancy to parsing alone only when
+default parsing reproduces all the legacy CCs. An undefined default CC
+cannot establish a cause. Check the round-trip values against the fsum
+reference for each pair (tol 1e-9).
 
 Outputs:
   tables/{ds}_cc_observed_check.csv    per-pair comparison
@@ -77,6 +77,23 @@ def candidates():
     for p in mod03.LRGW_PARAMS:
         yield ("lrgw", p, base / "lrgw" / p / "warped.txt",
                base / "lrgw" / p / "cc.csv")
+
+
+def replacement_stage(sub):
+    """Classify a candidate whose stored CCs need replacement."""
+    comparable = [r for r in sub if np.isfinite(r["cc_old"])
+                  and np.isfinite(r["cc_fsum"])]
+    if not comparable:
+        return "no_legacy_cc"
+    # Default parsing can collapse a near-constant column to a constant
+    # (kidney FRLC ranks 20 and 50). A missing CC is not evidence of a
+    # match, even if all the other marker pairs agree.
+    if len(comparable) == len(sub) and all(
+            np.isfinite(r["cc_default_parse"])
+            and abs(r["cc_old"] - r["cc_default_parse"]) <= TOL_OLD
+            for r in comparable):
+        return "parse_only"
+    return "not_reproduced_from_current_warped"
 
 
 def verify():
@@ -165,28 +182,9 @@ def verify():
             verdict = "old_ok"
         else:
             verdict = "replace_with_verified"
-        # First-divergence stage, decided from evidence rather than from
-        # the mere existence of parse differences:
-        # - "no_legacy_cc": no stored cc.csv value exists -> the old value
-        #   cannot be checked (history, not a defect of the current data);
-        # - "parse_only": the old value IS reproduced from the current
-        #   warped file under default parsing (|old - cc_default| <= TOL)
-        #   -> the divergence really is the float parser;
-        # - "not_reproduced_from_current_warped": the old value matches
-        #   neither parsing of the stored warped values -> it was computed
-        #   against something else (e.g. a pre-rerun output). No further
-        #   cause is asserted here.
-        stage = ""
-        if verdict == "replace_with_verified":
-            if len(both) == 0:
-                stage = "no_legacy_cc"
-            else:
-                max_old_vs_def = max(
-                    abs(r["cc_old"] - r["cc_default_parse"]) for r in sub
-                    if np.isfinite(r["cc_old"])
-                    and np.isfinite(r["cc_default_parse"]))
-                stage = ("parse_only" if max_old_vs_def <= TOL_OLD
-                         else "not_reproduced_from_current_warped")
+        stage = (replacement_stage(sub)
+                 if verdict == "replace_with_verified" else "")
+
         def _nm(vals):
             vals = [v for v in vals if np.isfinite(v)]
             return float(np.mean(vals)) if vals else np.nan
