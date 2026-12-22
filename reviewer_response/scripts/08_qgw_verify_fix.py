@@ -127,6 +127,15 @@ def main():
     rows = []
     for eps in EPSILONS:
         d_old = ROOT / "output" / DATASET / "qgw" / eps
+        if (d_old / "plan.pkl.meta.json").exists():
+            # post-fix src/myqgw.py output: its warped.txt is ALREADY in
+            # the original row order — restoring it again would scramble
+            # the rows. Such outputs go through 12_qgw_ingest_fixed.py.
+            raise SystemExit(
+                f"{d_old} carries a plan.pkl.meta.json sidecar, i.e. it "
+                "was produced by the fixed src/myqgw.py. Refusing the "
+                "legacy restoration path; use "
+                "reviewer_response/scripts/12_qgw_ingest_fixed.py instead.")
         print(f"[{DATASET}] {eps}: loading plan.pkl ...", flush=True)
         with open(d_old / "plan.pkl", "rb") as f:
             T_global = pickle.load(f)

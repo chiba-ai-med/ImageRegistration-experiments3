@@ -81,11 +81,20 @@ def main():
     long.to_csv(TABLES / f"{DATASET}_cc_per_pair_long.csv", index=False)
 
     # best parameter per OT method by mean cc (documented choice for the
-    # paired comparisons; pooled-over-parameters stats are also reported)
+    # paired comparisons; pooled-over-parameters stats are also reported).
+    # Only parameters with a valid (non-NaN) mean CC are candidates; if a
+    # method has none (kidney LR-GW: degenerate output at every rank),
+    # record "NA" — downstream consumers must then skip the method rather
+    # than read a nonexistent/unusable file.
     best = {}
     for m in ["qgw", "frlc", "lrgw"]:
         g = (long[long.method == m].groupby("parameter")["cc"]
-             .mean().sort_values(ascending=False))
+             .mean().dropna().sort_values(ascending=False))
+        if len(g) == 0:
+            best[m] = "NA"
+            print(f"best parameter for {m}: NA "
+                  "(no parameter with a valid mean cc)")
+            continue
         best[m] = g.index[0]
         print(f"best parameter for {m}: {best[m]} (mean cc {g.iloc[0]:.4f})")
 

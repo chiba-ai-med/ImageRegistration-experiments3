@@ -60,9 +60,12 @@ DISPLAY = {
     "aggpca_ls": "agg. PCA LS (union-category port, sensitivity)",
     "aggpca_official": "metadata-aggregated PCA (official aggrPCA)",
     "aggpca_official_ls": "metadata-aggregated PCA, LS (official aggrPCA)",
-    "qgw": f"OT-qGW ({best['qgw']})",
-    "frlc": f"OT-FRLC (rank {best['frlc']})",
-    "lrgw": f"OT-LR-GW (rank {best['lrgw']})",
+    "qgw": ("OT-qGW (no valid output)" if best['qgw'] == "NA"
+            else f"OT-qGW ({best['qgw']})"),
+    "frlc": ("OT-FRLC (no valid output)" if best['frlc'] == "NA"
+             else f"OT-FRLC (rank {best['frlc']})"),
+    "lrgw": ("OT-LR-GW (no valid output)" if best['lrgw'] == "NA"
+             else f"OT-LR-GW (rank {best['lrgw']})"),
     "ir_sum_rigid": "IR-ANTsPy (rigid, sum)",
     "ir_sum_affine": "IR-ANTsPy (affine, sum)",
     "ir_sum_sitk_rigid": "IR-SimpleITK (rigid, sum)",
@@ -166,15 +169,23 @@ def fig_r3(dci):
     offs = {"6x6": -0.22, "10x10": 0.0, "14x14": 0.22}
     alpha = {"6x6": 0.45, "10x10": 1.0, "14x14": 0.45}
     fig, ax = plt.subplots(figsize=(8.5, 6.0), dpi=200)
+    # intervals: the bootstrap percentile endpoints, drawn as-is (never
+    # recentred); the dot is the OBSERVED difference from the original
+    # data and may legitimately sit off an interval's centre
     for g in grids:
         sub = dci[dci.grid == g].set_index("other").loc[order]
         y = np.arange(len(order)) + offs[g]
-        ax.errorbar(sub["diff_median"], y,
-                    xerr=[sub["diff_median"] - sub["diff_ci_lo"],
-                          sub["diff_ci_hi"] - sub["diff_median"]],
-                    fmt="o", color="black", alpha=alpha[g], markersize=4.5,
-                    elinewidth=1.3, capsize=2.5,
-                    label=f"{g} blocks" + (" (main)" if g == MAIN_GRID else ""))
+        ax.hlines(y, sub["diff_ci_lo"], sub["diff_ci_hi"], color="black",
+                  alpha=alpha[g], linewidth=1.3,
+                  label=f"95% CI, {g} blocks"
+                        + (" (main)" if g == MAIN_GRID else ""))
+        for xe in ("diff_ci_lo", "diff_ci_hi"):
+            ax.plot(sub[xe], y, marker="|", linestyle="none", color="black",
+                    alpha=alpha[g], markersize=6)
+    sub_m = dci[dci.grid == MAIN_GRID].set_index("other").loc[order]
+    ax.plot(sub_m["obs_diff"], np.arange(len(order)), "o", color="black",
+            markersize=4.5, zorder=5,
+            label="observed difference (original data)")
     ax.axvline(0, color="#E41A1C", linewidth=1.0, linestyle="--")
     ax.set_yticks(np.arange(len(order)))
     ax.set_yticklabels([DISPLAY.get(m, m) for m in order], fontsize=10)

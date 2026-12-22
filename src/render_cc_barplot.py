@@ -88,22 +88,43 @@ def _collect(dataset):
     return out
 
 
+def summarize(data, methods=METHODS):
+    """Per-method mean / SD / n over valid (finite) values.
+
+    Distinguishes three cases the old code conflated:
+    - no valid value at all  -> mean NaN, sd NaN, n 0  (bar shown as NA)
+    - a true mean of 0       -> mean 0.0 (bar of height 0, not NA)
+    - a single valid value   -> mean set, sd NaN (no error bar: SD of one
+      observation is undefined, not 0)
+    """
+    means, sds, ns = [], [], []
+    for m in methods:
+        vals = np.asarray(data[m], dtype=float)
+        vals = vals[np.isfinite(vals)]
+        ns.append(vals.size)
+        means.append(vals.mean() if vals.size else np.nan)
+        sds.append(vals.std(ddof=1) if vals.size > 1 else np.nan)
+    return np.asarray(means), np.asarray(sds), np.asarray(ns)
+
+
 def render(dataset, out_bar, out_legend):
     data = _collect(dataset)
-    means = []
-    sds = []
-    for m in METHODS:
-        vals = np.asarray(data[m], dtype=float)
-        vals = vals[~np.isnan(vals)]
-        means.append(vals.mean() if vals.size else 0.0)
-        sds.append(vals.std(ddof=1) if vals.size > 1 else 0.0)
+    means, sds, ns = summarize(data)
 
     fig, ax = plt.subplots(figsize=(10, 3.5), dpi=150)
     xpos = np.arange(len(METHODS))
-    ax.bar(xpos, means, yerr=sds,
+    ax.bar(xpos, np.where(np.isfinite(means), means, 0.0),
            color=[COLORS[m] for m in METHODS],
-           capsize=4, edgecolor="black", linewidth=0.5,
-           error_kw=dict(elinewidth=1.5))
+           edgecolor="black", linewidth=0.5)
+    has_sd = np.isfinite(means) & np.isfinite(sds)
+    ax.errorbar(xpos[has_sd], means[has_sd], yerr=sds[has_sd],
+                fmt="none", ecolor="black", elinewidth=1.5, capsize=4)
+    ylo, yhi = ax.get_ylim()
+    for i, m in enumerate(METHODS):
+        if not np.isfinite(means[i]):
+            # all parameter settings degenerate: mark as NA, do not plot 0
+            ax.text(xpos[i], 0.04 * (yhi - ylo), "NA", ha="center",
+                    va="bottom", fontsize=12, color="0.35")
     # Strip x-axis tick labels; mapping is provided by the shared legend strip
     ax.set_xticks(xpos)
     ax.set_xticklabels([])

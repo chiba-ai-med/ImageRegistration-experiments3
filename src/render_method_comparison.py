@@ -37,7 +37,13 @@ METHODS_KIDNEY = [
     ("06_ir_anat_sitk_rigid", "ir_anat_sitk_rigid",False),
     ("07_qGW",  "reviewer_response/output/kidney/qgw_fixed/1E+10/warped_markers.txt", False),
     ("08_FRLC",               "frlc/20",           False),
-    ("10_guidedPLS",          "guidedpls",         False),
+    # kidney guided-PLS: effective-rank rule (3 informative components),
+    # same source as FigS2b and the bootstrap CIs; the 4-component
+    # output/kidney/guidedpls/warped.txt is a diagnostic and must not be
+    # used here (no fallback)
+    ("10_guidedPLS",
+     "reviewer_response/output/kidney/guidedpls_effrank/warped_markers.txt",
+     False),
 ]
 
 
@@ -71,9 +77,17 @@ def render(dataset, methods, marker, s):
     name = "brain" if dataset == "251208" else dataset
     out_dir = Path(f"plot/Figures/supplementary/representative_panels/{name}")
     out_dir.mkdir(parents=True, exist_ok=True)
+    only = globals().get("ONLY_LABEL")
+    if only and not any(lbl == only for lbl, _, _ in methods) \
+            and only != "00_source":
+        return                       # nothing to render for this dataset
     x = pd.read_csv(f"data/{dataset}/target/x.csv", header=None).iloc[:, 0].values
     y = pd.read_csv(f"data/{dataset}/target/y.csv", header=None).iloc[:, 0].values
     xc, yc = _coords(x, y, dataset)
+
+    if only and only != "00_source":
+        _render_methods(dataset, methods, marker, s, out_dir, xc, yc, only)
+        return
 
     # source panel (00_source) — render from original source coords
     sx = pd.read_csv(f"data/{dataset}/source/x.csv", header=None).iloc[:, 0].values
@@ -100,11 +114,16 @@ def render(dataset, methods, marker, s):
 
     # per-method panels
     only = globals().get("ONLY_LABEL")
+    _render_methods(dataset, methods, marker, s, out_dir, xc, yc, only)
+
+
+def _render_methods(dataset, methods, marker, s, out_dir, xc, yc, only):
     for label, subpath, _ in methods:
         if only and label != only:
             continue
-        # entries may name a reviewer_response file directly (e.g. the
-        # row-order-corrected qGW warped markers)
+        # entries may name a reviewer_response file directly (the
+        # row-order-corrected qGW and the effective-rank kidney guided-PLS);
+        # these exact files are required — no fallback to output/
         if subpath.startswith("reviewer_response/"):
             warped_path = subpath
         else:
@@ -120,6 +139,9 @@ def render(dataset, methods, marker, s):
             print(f"  SKIP {label}: column for {marker} not found", flush=True)
             continue
         z = df[col].values
+        if len(z) != len(xc):
+            raise ValueError(f"{label}: {len(z)} rows in {warped_path} != "
+                             f"{len(xc)} target spots")
         out = out_dir / f"method_comparison_alignment_{label}.png"
         fig, ax = plt.subplots(figsize=(12, 12), dpi=100)
         ax.scatter(xc, yc, c=z, cmap="viridis", s=s,
@@ -136,5 +158,8 @@ if __name__ == "__main__":
     s_brain = int(sys.argv[1]) if len(sys.argv) > 1 else 50
     s_kidney = int(sys.argv[2]) if len(sys.argv) > 2 else 180
     ONLY_LABEL = sys.argv[3] if len(sys.argv) > 3 else None
-    render("251208", METHODS_BRAIN, "HexCer.42.1.O2", s_brain)
-    render("kidney", METHODS_KIDNEY, "FA.22.6",       s_kidney)
+    only_ds = sys.argv[4] if len(sys.argv) > 4 else None
+    if only_ds in (None, "251208"):
+        render("251208", METHODS_BRAIN, "HexCer.42.1.O2", s_brain)
+    if only_ds in (None, "kidney"):
+        render("kidney", METHODS_KIDNEY, "FA.22.6",       s_kidney)

@@ -152,15 +152,54 @@ guided-PLS 0.779 より明確に下（対応差 guided-PLS − qGW = +0.303
 ~/anaconda3/envs/r-guidedpls/bin/Rscript reviewer_response/scripts/11_guidedpls_effrank.R
 ~/anaconda3/envs/pytorch/bin/python3 reviewer_response/scripts/00_replicate_guidedpls.py kidney
 ~/anaconda3/envs/pytorch/bin/python3 reviewer_response/scripts/02_guidedpls_variants.py kidney
+# 3.5) 単体テスト（合成データのみ・軽量）
+~/anaconda3/envs/pytorch/bin/python3 reviewer_response/scripts/12_qgw_ingest_fixed.py --selftest
+~/anaconda3/envs/pytorch/bin/python3 reviewer_response/scripts/13_bootstrap_stats_test.py
 # 4) 集計 → bootstrap → 図（両組織; 03→04→05 の順）
-~/anaconda3/envs/pytorch/bin/python3 reviewer_response/scripts/03_pairwise_cc_table.py {251208,kidney}
-~/anaconda3/envs/pytorch/bin/python3 reviewer_response/scripts/04_spatial_block_bootstrap.py {251208,kidney}
-~/anaconda3/envs/pytorch/bin/python3 reviewer_response/scripts/05_figures.py {251208,kidney}
-# 5) 論文パネル
-~/anaconda3/envs/pytorch/bin/python3 src/render_method_comparison.py 17 60 07_qGW   # → main/figS2aへコピー
+#    注意: スクリプトは argv[1] の 1 データセットのみ処理する。
+#    `{251208,kidney}` のブレース展開は「2 個の引数を 1 回の起動に渡す」
+#    だけで 2 番目は無視されるため使わないこと。必ずループで回す:
+for ds in 251208 kidney; do
+  ~/anaconda3/envs/pytorch/bin/python3 reviewer_response/scripts/03_pairwise_cc_table.py "$ds"
+  ~/anaconda3/envs/pytorch/bin/python3 reviewer_response/scripts/04_spatial_block_bootstrap.py "$ds"
+  ~/anaconda3/envs/pytorch/bin/python3 reviewer_response/scripts/05_figures.py "$ds"
+done
+# 出力先: 03/04 → reviewer_response/tables/{ds}_*.csv、
+#          05    → reviewer_response/figures/{ds}_R{1,3}_*.png
+# 5) 論文パネル（レンダラ → 所定の図ディレクトリへ直接出力）
+#    render_method_comparison.py の引数: 点サイズ(脳) 点サイズ(腎)
+#    [パネルラベル] [データセット]。出力は
+#    plot/Figures/supplementary/representative_panels/{brain,kidney}/。
+~/anaconda3/envs/pytorch/bin/python3 src/render_method_comparison.py 17 60 07_qGW
+# main/figS2a の A パネル（代表手法のスライス）は representative_panels から
+# 同名内容でコピーする:
+cp plot/Figures/supplementary/representative_panels/brain/method_comparison_alignment_07_qGW.png \
+   plot/Figures/main/Fig3a_brain_alignment_07_qGW.png
+cp plot/Figures/supplementary/representative_panels/kidney/method_comparison_alignment_07_qGW.png \
+   plot/Figures/supplementary/figS2_kidney/FigS2a_kidney_alignment_07_qGW.png
 ~/anaconda3/envs/pytorch/bin/python3 src/render_cc_barplot.py 251208 plot/Figures/main/Fig3b_brain_cc_summary.png plot/Figures/main/Fig3b_brain_cc_summary_legend.png
 ~/anaconda3/envs/pytorch/bin/python3 src/render_cc_barplot.py kidney plot/Figures/supplementary/figS2_kidney/FigS2b_kidney_cc_summary.png plot/Figures/supplementary/figS2_kidney/FigS2b_kidney_cc_summary_legend.png
+# 6) PDF 版（棒グラフのみ; 投稿用）
+for f in plot/Figures/main/Fig3b_brain_cc_summary plot/Figures/main/Fig3b_brain_cc_summary_legend \
+         plot/Figures/supplementary/figS2_kidney/FigS2b_kidney_cc_summary \
+         plot/Figures/supplementary/figS2_kidney/FigS2b_kidney_cc_summary_legend; do
+  ~/anaconda3/envs/pytorch/bin/python3 -c "from PIL import Image; \
+Image.open('$f.png').convert('RGB').save('reviewer_response/figures/pdf/$(basename $f).pdf', resolution=150)"
+done
 ```
+
+実行形態の区別:
+- **新規フル実行**: 上のコマンドを 0) から順に実行（1 の qGW plan 検証と
+  2 の aggrPCA fit が重い）。
+- **保存結果からの再開**: 1)〜3) の出力
+  （`reviewer_response/output/{ds}/qgw_fixed/`、`aggpca_official{,_ls}/`、
+  `kidney/guidedpls_effrank/`、`reviewer_response/cache/aggpca_official/`）が
+  既にあれば 1)〜3) は飛ばし、3.5) 以降のみ実行する。04 は乱数 seed 固定の
+  ため、同一入力なら再実行で同一の W（ブロック再抽出）が得られる。
+- **修正後 src/myqgw.py の新規出力を取り込む場合**: 08 ではなく
+  `12_qgw_ingest_fixed.py <ds> <eps>` を使う（sidecar/meta/入力ハッシュを
+  検証し、復元済み行をそのまま下流形式へ変換する。再復元はしない。
+  08 は sidecar 付き出力を検出すると明示エラーで停止する）。
 
 実行環境: Linux 6.8.0、93GB RAM。R 4.5.1（conda r-guidedpls、OpenBLAS 0.3.30、
 RANN 2.6.2、guidedPLS 1.3.1 は `reviewer_response/v1.3.1_check/Rlib` から
@@ -184,6 +223,9 @@ bootstrap は seed 20261208、B=2000、グリッド 6/10/14（主 10×10）、�
 | 11 腎effrank: 有効ランク=3 assert、CC=0.7788275995 と 1e-9 で一致 | PASS |
 | 保存ファイルからの独立CC再計算（qgw両組織best、腎effrank） | 一致 |
 | 00_source パネルのバイト一致（レンダラ設定の同一性確認） | 一致 |
+| 12 ingest fixture 6項目（旧版拒否・修正版通過・行無変換・ハッシュ不一致拒否・sidecar不整合拒否・二重復元の値異常検出） | 全PASS |
+| 13 bootstrap統計 合成テスト 9項目（恒等重み＝直接Pearson、重複ブロック＝明示展開、大オフセット回帰（旧式はNaN/誤り）、定数→NaN、NaN伝播、棒グラフ要約の真0/単一観測/全欠損の区別） | 全PASS |
+| 04 無再標本化照合（全手法×全グリッドでブロック統計＝直接Pearson、`{ds}_bootstrap_obs_check.csv`） | 04 再実行時に assert |
 | `git diff --check` | 問題なし |
 
 ## 5. 図・表の対応（差し替え対象）
@@ -203,6 +245,9 @@ legend・cost_time・cost_memory・他の alignment パネルは**不変**
 （cost パネルはベンチマーク由来で今回の修正と無関係、既に最新を確認済み）。
 
 ## 6. 原稿への最小差し替え案（英文）
+
+用語は本文全体で "signal transfer (MSI → ST)" に統一する（"warping" は
+コード内の関数名としてのみ言及）。
 
 **Methods (OT comparison):** after the sentence describing the quantized GW
 transfer, add —
@@ -234,11 +279,16 @@ baseline with —
 > "All OT-based methods failed on the brain pair (mean CC between −0.05 and
 > 0.01 across all regularisation settings)."
 and the aggregated-PCA sentence —
-> "Aggregated PCA with least-squares projection was statistically
-> indistinguishable from guided-PLS (mean CC 0.357 vs 0.338; paired
-> difference −0.020, 95% block-bootstrap CI −0.042 to +0.001), whereas the
-> unit-norm projection was lower (0.297; paired difference +0.040,
-> CI +0.028 to +0.052)."
+> "Aggregated PCA with least-squares projection performed comparably to
+> guided-PLS (mean CC 0.358 vs 0.338): the 95% paired block-bootstrap CI
+> of the difference spans zero at the main block size (−0.042 to +0.001),
+> while at the finest block size it lies on the least-squares side
+> (−0.036 to −0.004). The unit-norm projection was lower (0.297;
+> guided-PLS − unit +0.040, CI +0.028 to +0.052 at every block size)."
+
+（注: 「statistically indistinguishable」「equivalent」「always superior」の
+類いの表現は使わない — 主グリッドでは CI が 0 を跨ぎ、14×14 では LS 側に
+寄って 0 を含まないため、グリッド依存であることを明示する。）
 
 **Results (kidney):** replace the OT sentence —
 > "On the kidney pair, quantized GW recovered the cortico-medullary axis
@@ -288,3 +338,65 @@ not by the LS projection itself. We report both versions.
   1条件のみ）。選択規則上の best が脳で 1E+10→1E+11 に変わった。
 - kidney の 4 成分版・変種の旧 cc は `cc_pre_rankrule.csv` として各出力
   ディレクトリに保存（gitignore 下）。
+
+## 9. 仕上げ作業の追加修正（2026-12-22 後半）
+
+SC（single-cell リポジトリ）の計算終了を確認した上で直列・1スレッド実行。
+
+**(a) FRLC bootstrap 異常の原因確定と修正。**
+観測 CC（脳 frlc rank50 ≈ 0.0020、腎 rank20 ≈ 0.0016）に対し bootstrap
+中央値が ~2e-8 / NaN となっていた原因を切り分け:
+1. 04 の未中心化ブロック二乗和（Sx²−(Sx)²/n）が、巨大な平均＋微小変動の
+   列で桁落ちする（合成回帰テスト 13 の T3b で旧式が NaN/誤りになることを
+   確認）。→ 各列をグローバル平均で中心化してからブロック和を取る方式に
+   変更（Pearson は平移不変なので数学的に同値）。恒等重み（全ブロック
+   1回）でブロック統計＝直接 Pearson を全手法×全グリッドで照合
+   （健常手法 max 偏差 2.6e-14、`{ds}_bootstrap_obs_check.csv`）。
+2. ただし FRLC の warped 列自体が float64 丸め底の変動しか持たない
+   実質定数（相対SD: 脳 4e-14、腎 3e-12）で、観測 CC は量子化ノイズ。
+   R cor 0.0020 vs NumPy 0.0012（脳）と実装間でも再現しない。結論は
+   「FRLC は実質定数出力で CC ≈ 0」のまま。値は捨てず（NA は相関が
+   定義できない場合のみ）、照合 assert は数値的に意味のある列
+   （相対SD>1e-6）に限定し、量子化限界の列は偏差を記録のみ。
+修正後: 脳 frlc(50) 観測 0.001、CI [0.000, 0.002]（2000反復有効）;
+腎 frlc(20) 観測 ≈ 0、有効反復 56/2000 で CI は規則通り NaN（n_valid 記録）。
+健常手法の CI は旧表と一致（同一 seed・同一 W、回帰確認済み）。
+
+**(b) kidney LR-GW の「best rank 10」仮置きを廃止。**
+03 は有効な平均 CC を持つ候補からのみ best を選び、全欠損なら
+`lrgw NA` を記録（`tables/kidney_best_ot_params.txt`）。04/05 は NA の
+手法のファイルを読まず理由表示付きで除外。S2b の該当スロットは棒 0 では
+なく灰色 **NA** 注記（真の CC 0・観測1件 SD未定義・全欠損の3者は
+`render_cc_barplot.summarize` が区別、テスト 13 T6）。
+
+**(c) 表の列分離と R3 の点。**
+bootstrap 表に観測値列を追加: method_ci に `obs_mean_cc`／`n_valid_reps`、
+diff_ci に `obs_diff`／`n_valid_reps`、pair_ci に `obs_cc`。R3 の点は
+元データの観測差、区間は bootstrap 分位点をそのまま描画（点と区間は
+別描画; FRLC のように CI 未定義でも観測差の点は表示）。R1 は従来通り
+観測平均の棒。
+
+**(d) 腎 guided-PLS パネルの入力を effrank 出力へ切替。**
+`src/render_method_comparison.py` の METHODS_KIDNEY `10_guidedPLS` を
+`reviewer_response/output/kidney/guidedpls_effrank/warped_markers.txt`
+（フォールバックなし・行数不一致は即エラー）に変更し再描画。
+事前検証: FA.22.6 列、177,369 行、CC=0.778827599520594（表と一致、
+位置対応は行順のみで ID 列は存在しない旨記録）。向きは
+FigS2a target パネルと一致、点サイズ 60。
+- 旧 `FigS2a_kidney_alignment_10_guidedPLS.png` SHA256: 57b556ec…
+- 新（figS2 と representative_panels で同一）: a6c31a6e…
+対象限定描画時に他データセット・source 全行列を読まない引数
+（ラベル + データセット）を追加（既存の呼び出し形式は維持）。
+
+**(e) 変更された成果物（今回分）。**
+- 図: `FigS2a_kidney_alignment_10_guidedPLS.png`、
+  `FigS2b_kidney_cc_summary.png`（+ `reviewer_response/figures/pdf/` の
+  同名 PDF）、`reviewer_response/figures/{ds}_R{1,3}_*.png`、新規
+  `representative_panels/kidney/method_comparison_alignment_10_guidedPLS.png`。
+  **Fig3b はバイト一致で不変**（legend も不変）。
+- 表: `{ds}_bootstrap_{method_ci,diff_ci,pair_ci_guidedpls}.csv`（列追加+
+  FRLC 行修正）、新規 `{ds}_bootstrap_obs_check.csv`、
+  `kidney_best_ot_params.txt`（lrgw NA）。per-pair 表は不変。
+- スクリプト: 03/04/05、`src/render_cc_barplot.py`、
+  `src/render_method_comparison.py`、08（sidecar 検出ガード）、新規
+  12（ingest + fixture selftest 6項目）、13（bootstrap 統計 9項目）。

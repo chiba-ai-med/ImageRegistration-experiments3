@@ -143,27 +143,44 @@ IR and OT methods, which reinforces how much of the task the labels carry.
 
 ## Metadata-aggregated PCA (policy update after the sim-repo experiments)
 
-`06_aggpca.py` ports `fit_aggpca()` from guidedPLS-experiments-sim
-`src/revision/methods.R` unchanged (class means per category, present-category
-centring, per-modality Frobenius block scaling, SVD of the concatenated
-K × (p1+p2) matrix, spot projection by unit-norm loadings or least squares;
-components capped at K−1). Warping then follows the same kNN scheme as
-guided-PLS (k = 11 neighbours, unweighted mean) on the **raw** common-
-coordinate scores — no per-modality standardisation, matching how the sim
-benchmark evaluates these scores. (Check: standardising the LS scores as in
-kNNWarping changes brain mean CC only from 0.103 to 0.124 — the LS result
-below is not an artifact of this choice.)
+**Main comparison — official `guidedPLS::aggrPCA()` (v1.3.1)**
+(`09_aggpca_official.R` + `10_aggpca_official_warp.py`, outputs
+`aggpca_official{,_ls}`): the released implementation keeps only categories
+that are non-empty on **both** sides (brain: 117 of the 194 union
+categories; 47 are source-only, 30 target-only), fits k = 18 components
+(matching guided-PLS), and projects spots by unit-norm loadings or least
+squares. Warping follows the same kNN scheme as guided-PLS (k = 11
+neighbours, unweighted mean) on the **raw** common-coordinate scores —
+`aggrPCA()` applies no per-modality score standardisation, so none is added
+here (unlike the guided-PLS chain, which column-standardises its scores
+before kNN; the two chains are never mixed).
 
-Brain: **aggregated PCA (unit) 0.350 [0.314, 0.385] is indistinguishable
-from guided-PLS 0.338 by this analysis** — the 95% CI of the paired
-difference, −0.013 [−0.034, +0.008], spans 0 at every block size. It beats the
-metadata-only baseline by +0.179 [0.147, 0.209]. The sim-repo conclusion
-("label aggregation explains most of the performance; aggregated PCA is an
-equally good, cheaper baseline") carries over to the real spatial benchmark.
-The LS variant, best in simulation, **fails here** (0.103, below the
-metadata-only baseline, −0.069 [−0.096, −0.042]): with K = 194 real
-categories the inverse-Gram projection amplifies noisy loading directions
-that the simulation's small, clean K did not expose.
+Brain (observed means; post-selection 95% paired block-bootstrap CIs of the
+difference, main 10×10 grid):
+- **unit scores 0.297** — guided-PLS (0.338) is higher; the difference
+  +0.040 [0.028, 0.052] does not span 0 at any block size.
+- **LS scores 0.358** — on par with guided-PLS; the difference
+  −0.020 [−0.042, +0.001] spans 0 at the main grid (and at 6×6), but at
+  14×14 it is −0.020 [−0.036, −0.004], leaning toward LS. So the data do
+  **not** support claiming guided-PLS is better than, equivalent to, or
+  always ahead of official aggregated PCA (LS); they support "comparable,
+  with a grid-dependent edge to LS". Both official variants clearly beat
+  the metadata-only baseline (unit +0.125, LS +0.185 [0.157, 0.213]).
+
+**Sensitivity — union-category zero-fill port** (`06_aggpca.py`, ports
+`fit_aggpca()` from guidedPLS-experiments-sim `src/revision/methods.R`
+over all 194 union categories, zero-filling categories empty in one
+modality): unit 0.350 [0.314, 0.385] (difference vs guided-PLS
+−0.013 [−0.034, +0.008], spans 0); LS collapses to 0.103, below the
+metadata-only baseline (−0.069 [−0.096, −0.042]). The earlier reading
+"the LS variant fails on real data" was therefore an artifact of the
+zero-filled union construction — the 77 one-sided categories inject rows
+whose inverse-Gram projection amplifies noise — not a property of LS
+scores per se: with the official shared-category construction, LS is the
+best-performing aggregated-PCA variant. (Check: standardising the port's
+LS scores as in kNNWarping changes brain mean CC only from 0.103 to
+0.124 — the port's LS result is not an artifact of the standardisation
+choice.)
 
 ## Uncertainty of the CC comparison (reviewer comment 4)
 
@@ -180,12 +197,25 @@ that the simulation's small, clean K did not expose.
   (6×6: 35 blocks, 10×10: 95, 14×14: 179; medians 1,257/438/229 spots per
   block) give near-identical CIs — the inference is not sensitive to block
   size within this range.
-- **Degenerate methods:** OT-FRLC (rank 50) and IR-SimpleITK (rigid, sum)
-  produce (near-)constant warped signals on the brain data, so their Pearson
-  correlations are essentially undefined (0 variance in many resampled
-  blocks); their CIs in the tables collapse to ~0 and NaN replicates are
-  dropped. This is a property of those methods' outputs, already visible in
-  Fig. 3E.
+- **Near-constant outputs:** OT-FRLC (rank 50) and IR-SimpleITK (rigid,
+  sum) produce near-constant warped signals on the brain data (visible in
+  Fig. 3E). Their observed correlations are defined but tiny, and —
+  because the columns vary only at the float64 rounding floor (relative
+  SD ~4e-14, recorded per method in `{ds}_bootstrap_obs_check.csv`) —
+  they are quantisation noise, not reproducible across implementations
+  (R `cor` on FRLC rank 50 gives mean 0.0020, NumPy 0.0012; both ≈ 0 for
+  every practical purpose). The block-stat aggregation originally used
+  uncentred sums
+  of squares, which cancel catastrophically on a near-constant signal with
+  a large mean — the earlier tables' FRLC bootstrap values (~1e-8, NaN at
+  some grids) were that artifact, not a statement about the data. The sums
+  are now computed after centring each column on its global mean
+  (mathematically identical for Pearson, numerically stable; synthetic
+  regression test where the old formula fails:
+  `scripts/13_bootstrap_stats_test.py`), and every table stores the
+  observed value and the bootstrap quantiles in separate columns, with the
+  number of valid replicates. Values are reported as NA only where the
+  correlation is genuinely undefined (zero variance), never replaced by 0.
 - **What is reported:** 95% percentile CIs of each method's mean CC and of
   the paired method differences. No p-values are reported: the ordinary
   bootstrap distribution is centred on the observed difference, not on a
@@ -193,11 +223,14 @@ that the simulation's small, clean K did not expose.
   CIs are per-comparison (no multiplicity adjustment) and should be read as
   uncertainty intervals, not as hypothesis tests.
 - **Results:** guided-PLS mean CC 0.338 [0.312, 0.359]; the 95% paired
-  block-bootstrap CIs of its differences vs IR (≈ +0.21), OT (≈ +0.32) and
+  block-bootstrap CIs of its differences vs IR (≈ +0.21), OT (+0.34 to
+  +0.37) and
   the metadata baseline (+0.165 [0.139, 0.189]) do not span 0 at any block
-  size (`tables/251208_bootstrap_diff_ci.csv`). The one exception is
-  metadata-aggregated PCA (unit), whose difference CI spans 0
-  (see the aggregated-PCA section above).
+  size (`tables/251208_bootstrap_diff_ci.csv`). The exceptions are the
+  aggregated-PCA comparisons: vs official aggrPCA (LS) the difference
+  −0.020 [−0.042, +0.001] spans 0 at the main grid (at 14×14 it leans
+  toward LS, [−0.036, −0.004]), and vs the union-port unit variant it
+  spans 0 at every grid (see the aggregated-PCA section above).
 - **Explicit limitations:** (i) this quantifies sampling uncertainty within a
   single section pair — it says nothing about replication across sections or
   animals; the kidney dataset is the only second-tissue replication available
@@ -222,36 +255,46 @@ FA 22:6 × Slc27a2):
 - Class-balanced variant: 0.742 (3 components, same effective-rank rule) —
   again slightly below the original but far above the baseline
   (+0.111 [0.085, 0.146] over the baseline).
-- Metadata-aggregated PCA (unit): 0.776 [0.764, 0.787] — indistinguishable
-  from guided-PLS by this analysis (paired difference guided-PLS − aggPCA
-  +0.003 [−0.013, +0.018], CI spans 0 at every block size) and clearly above
-  the metadata-only baseline (+0.145 [0.113, 0.188], CI not spanning 0).
-  Same picture as on the brain data.
-- Metadata-aggregated PCA (LS): 0.709 [0.691, 0.724] — below guided-PLS
-  (paired difference +0.070 [0.053, 0.089] in guided-PLS's favour, CI not
-  spanning 0) but, unlike on the brain data, above the metadata-only
-  baseline (+0.078 [0.047, 0.116], CI not spanning 0). This fits the
-  K-dependence suggested in the aggregated-PCA section: with only 4
-  well-populated categories the inverse-Gram (LS) projection stays benign,
-  whereas with the brain's 194 categories it fell below the baseline.
+- Official aggregated PCA (`aggrPCA`, unit): 0.776 [0.764, 0.787] —
+  indistinguishable from guided-PLS by this analysis (paired difference
+  guided-PLS − aggPCA +0.003 [−0.012, +0.016], CI spans 0 at every block
+  size) and clearly above the metadata-only baseline (+0.145
+  [0.113, 0.188], CI not spanning 0). (On kidney the official and the
+  union-port construction coincide: all 4 categories are shared.)
+- Official aggregated PCA (LS): 0.709 — below guided-PLS here (paired
+  difference +0.070 [0.054, 0.086] in guided-PLS's favour, CI not spanning
+  0 at any block size) yet above the metadata-only baseline (+0.078
+  [0.047, 0.116], CI not spanning 0). Note the tissue dependence runs the
+  other way on the brain data, where LS is on par with guided-PLS (and
+  unit is below it); which score projection is preferable is
+  data-dependent, and neither aggregated-PCA variant beats guided-PLS on
+  both tissues.
 - Only 4 categories ⇒ effective rank of C is 2.9 and contribution follows
   class size closely (r_log = 0.86); no label hierarchy exists, so the
   granularity variant is skipped.
-- OT-FRLC warped output is constant (CC undefined; NaN in the tables) and
-  OT-LR-GW's kidney warped.txt is empty/degenerate and is excluded — both
-  already noted in the paper as degenerate on kidney.
+- OT-FRLC produces a near-constant warped signal on kidney; its observed CC
+  is defined but negligible (best rank 20: 0.0016; the other ranks are
+  negative). An earlier version of the bootstrap table showed NaN for FRLC
+  at the 10×10 grid — that was a numerical artifact of uncentred block
+  sums on the near-constant signal (fixed in `04_spatial_block_bootstrap.py`;
+  regression test `scripts/13_bootstrap_stats_test.py`), not an undefined
+  correlation. OT-LR-GW's kidney output is degenerate at every rank (no
+  valid CC at any parameter), so it has no "best parameter" (recorded as
+  NA in `tables/kidney_best_ot_params.txt`) and is excluded from the
+  paired comparisons; the S2b bar is marked NA.
 
 ## Evaluation settings (reviewer comment 5)
 
 | Setting | Value | Where in code |
 |---|---|---|
-| guided-PLS components used for warping (r) | 18 | `src/guidedpls.R:31` |
+| guided-PLS components used for warping (r) | r = min(18, effective rank of C by d_i/d_1 > 1e-8): brain 18 of 118 informative components; kidney 3 (of 3) | `src/guidedpls.R:31`, rank guard in `src/Functions.R::kNNWarping` |
+| Score standardisation and order (guided-PLS chain) | scores column-standardised first, THEN rank-capped and kNN-searched; `aggrPCA` chain uses raw scores with no standardisation | `src/Functions.R:51-67`, `scripts/10_aggpca_official_warp.py` |
 | kNN neighbours (k) | 11, Euclidean in standardised score space, exact search | `src/Functions.R:56-58` |
 | Warped signal | unweighted mean of the k source spots' expression | `src/Functions.R:59-61` |
 | Correlation | Pearson, warped source marker vs target gene marker, over all 39,891 target spots | `src/Functions.R:33-48`, `src/evaluate.R` |
 | Marker pairs (brain) | 10 HexCer + 10 SM lipids × {Mog, Sox10} = 40 | `src/Functions.R:12-31` |
-| Fig. 3B bars | mean ± SD over all (parameter, pair) combinations per method | `src/render_cc_barplot.py` |
-| OT parameter used for paired tests here | best mean-CC parameter: qGW 1E+10, FRLC rank 50, LR-GW rank 20 | `tables/251208_best_ot_params.txt` |
+| Fig. 3B bars | mean ± SD over all (parameter, pair) combinations per method — a pooled descriptive summary, distinct from the post-selection bootstrap CIs in the R1/R3 figures | `src/render_cc_barplot.py` |
+| OT parameter used for paired tests here | best valid mean-CC parameter: brain qGW 1E+11, FRLC rank 50, LR-GW rank 20; kidney qGW 1E+10, FRLC rank 20, LR-GW none (all ranks degenerate → "NA") | `tables/{ds}_best_ot_params.txt` |
 
 ## Files
 
@@ -275,8 +318,13 @@ published pipeline — no OT/IR method was re-run.
 
 Tables (`tables/`): `{ds}_cc_per_pair_long.csv` (every method/parameter/pair),
 `{ds}_cc_per_pair_wide.csv` (40 pairs × methods), `{ds}_cc_method_summary.csv`,
-`{ds}_bootstrap_method_ci.csv`, `{ds}_bootstrap_diff_ci.csv`,
-`{ds}_bootstrap_pair_ci_guidedpls.csv`, `{ds}_category_stats.csv`,
+`{ds}_bootstrap_method_ci.csv` (observed mean and bootstrap lo/median/hi in
+separate columns + n of valid replicates), `{ds}_bootstrap_diff_ci.csv`
+(observed difference + bootstrap quantiles + n of valid replicates),
+`{ds}_bootstrap_pair_ci_guidedpls.csv` (incl. observed per-pair CC),
+`{ds}_bootstrap_obs_check.csv` (per grid/method: max deviation of the
+block-stat aggregation from the direct Pearson value on unresampled data —
+the no-resampling cross-check), `{ds}_category_stats.csv`,
 `{ds}_variant_summary.csv`, `{ds}_singular_values.csv`.
 
 Figures (`figures/`): `{ds}_R1_method_comparison.png` (bar + 95% CI + all 40

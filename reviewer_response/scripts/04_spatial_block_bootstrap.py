@@ -69,12 +69,6 @@ def method_paths(best):
         "ir_anat_rigid": base / "ir_anat_rigid/warped.txt",
         "ir_anat_affine": base / "ir_anat_affine/warped.txt",
         "ir_anat_sitk_rigid": base / "ir_anat_sitk_rigid/warped.txt",
-        # qGW: row-order-corrected output (08_qgw_verify_fix.py); the
-        # pre-fix warped.txt under output/ has misaligned rows
-        f"qgw ({best['qgw']})":
-            nb / f"qgw_fixed/{best['qgw']}/warped_markers.txt",
-        f"frlc ({best['frlc']})": base / f"frlc/{best['frlc']}/warped.txt",
-        f"lrgw ({best['lrgw']})": base / f"lrgw/{best['lrgw']}/warped.txt",
         # kidney guided-PLS: effective-rank rule (3 informative components);
         # brain is unchanged (effective rank 118 >= 18)
         "guidedpls": (nb / "guidedpls_effrank/warped_markers.txt"
@@ -89,10 +83,25 @@ def method_paths(best):
         "aggpca_official": warped_or_markers(nb / "aggpca_official"),
         "aggpca_official_ls": warped_or_markers(nb / "aggpca_official_ls"),
     }
+    # OT methods: only with a valid best parameter ("NA" = no parameter
+    # produced a valid mean CC, e.g. kidney LR-GW; never read a file then)
+    ot = {
+        "qgw": lambda p: nb / f"qgw_fixed/{p}/warped_markers.txt",
+        # qGW is the row-order-corrected output (08_qgw_verify_fix.py);
+        # the pre-fix warped.txt under output/ has misaligned rows
+        "frlc": lambda p: base / f"frlc/{p}/warped.txt",
+        "lrgw": lambda p: base / f"lrgw/{p}/warped.txt",
+    }
+    for m, pathf in ot.items():
+        p = best.get(m, "NA")
+        if p == "NA":
+            print(f"note: {m} excluded — no parameter with a valid mean CC "
+                  "(kidney LR-GW: degenerate output at every rank)")
+            continue
+        paths[f"{m} ({p})"] = pathf(p)
     missing = [m for m, p in paths.items() if not p.exists()]
     for m in missing:
-        print(f"note: {m} has no warped file ({paths[m]}); excluded "
-              "(kidney lrgw is the known degenerate case)")
+        print(f"note: {m} has no warped file ({paths[m]}); excluded")
     return {m: p for m, p in paths.items() if p.exists()}
 
 
@@ -128,9 +137,22 @@ def block_ids(tx, ty, g):
     return ids, len(uniq)
 
 
-def bootstrap_cc(A, T, ids, nblocks, B):
+def bootstrap_cc(A, T, ids, nblocks, B, W=None):
     """A: n x K warped-marker matrix (all methods concatenated);
-    T: n x ntgt. Returns cc_boot: B x K x ntgt."""
+    T: n x ntgt. Returns cc_boot: B x K x ntgt.
+
+    Columns are centred on their global mean first: Pearson correlation is
+    shift-invariant, but the uncentred block sums Sx2 - Sx^2/n cancel
+    catastrophically for near-constant columns with a large mean (observed
+    on the FRLC outputs: correlations ~2e-3 collapsed to ~2e-8). Centring
+    is mathematically identical and numerically stable.
+
+    W: optional fixed block-count matrix (n_rep x nblocks). Default draws
+    B multinomial resamples from the module RNG; passing W (e.g. a row of
+    ones = every block exactly once) must reproduce the plain observed
+    correlations and consumes no RNG state."""
+    A = A - np.nanmean(A, axis=0, keepdims=True)
+    T = T - np.nanmean(T, axis=0, keepdims=True)
     n, K = A.shape
     cnt = np.bincount(ids, minlength=nblocks).astype(np.float64)
     SA = np.zeros((nblocks, K)); SA2 = np.zeros((nblocks, K))
@@ -143,8 +165,12 @@ def bootstrap_cc(A, T, ids, nblocks, B):
         np.add.at(S, ids, A * T[:, [j]])
         SAT.append(S)
     # multinomial block counts, B replicates x nblocks
-    W = RNG.multinomial(nblocks, np.full(nblocks, 1 / nblocks), size=B
-                        ).astype(np.float64)
+    if W is None:
+        W = RNG.multinomial(nblocks, np.full(nblocks, 1 / nblocks), size=B
+                            ).astype(np.float64)
+    else:
+        W = np.asarray(W, dtype=np.float64)
+    B = W.shape[0]
     n_rep = W @ cnt                              # B
     SA_r = W @ SA; SA2_r = W @ SA2               # B x K
     ST_r = W @ ST; ST2_r = W @ ST2               # B x ntgt
@@ -159,6 +185,19 @@ def bootstrap_cc(A, T, ids, nblocks, B):
 
 def pctl(x, qs=(2.5, 50, 97.5)):
     return np.nanpercentile(x, qs, axis=0)
+
+
+def direct_cc(A, T):
+    """Plain per-pair Pearson correlation on the full data (centred),
+    independent of the block-stats machinery. NaN where undefined."""
+    Ac = A - np.nanmean(A, axis=0, keepdims=True)
+    Tc = T - np.nanmean(T, axis=0, keepdims=True)
+    va = np.nansum(Ac ** 2, axis=0)
+    vt = np.nansum(Tc ** 2, axis=0)
+    denom = np.sqrt(va[:, None] * vt[None, :])
+    num = Ac.T @ Tc
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(denom > 0, num / denom, np.nan)
 
 
 def main():
@@ -187,21 +226,68 @@ def main():
     A = np.concatenate(mats, axis=1)
 
     nS = len(SRC)
-    meth_rows, diff_rows, pair_rows = [], [], []
+    # observed (no-resampling) per-pair correlations, computed directly
+    obs_pair = direct_cc(A, T).reshape(len(methods), nS, len(TGT))
+    with np.errstate(invalid="ignore"):
+        obs_mean = np.nanmean(obs_pair.reshape(len(methods), -1), axis=1)
+    # Pearson on a column whose variation sits at the float64 rounding
+    # floor (relative SD ~1e-13: the near-constant FRLC / SimpleITK-sum
+    # outputs) is quantisation noise — defined, kept in the tables, but
+    # not reproducible across implementations, so the block-stats-vs-
+    # direct identity is asserted only for numerically meaningful columns
+    # and recorded (not asserted) for the quantisation-limited ones.
+    with np.errstate(divide="ignore", invalid="ignore"):
+        rel_sd = np.nanstd(A, axis=0) / np.abs(np.nanmean(A, axis=0))
+    rel_sd = rel_sd.reshape(len(methods), nS)
+    meaningful = np.nanmin(rel_sd, axis=1) > 1e-6     # per method
+
+    meth_rows, diff_rows, pair_rows, check_rows = [], [], [], []
     for g in GRID_SIZES:
         ids, nblocks = block_ids(tx, ty, g)
         bsz = np.bincount(ids)
         print(f"grid {g}x{g}: {nblocks} occupied blocks, "
               f"median {int(np.median(bsz))} spots/block")
-        cc = bootstrap_cc(A, T, ids, nblocks, B)        # B x (13*20) x 2
+        # no-resampling check: every block exactly once through the
+        # block-stats machinery must reproduce the direct correlations
+        cc1 = bootstrap_cc(A, T, ids, nblocks, 1,
+                           W=np.ones((1, nblocks)))[0]
+        dev = np.abs(cc1.reshape(len(methods), nS, len(TGT)) - obs_pair)
+        for mi, m in enumerate(methods):
+            check_rows.append({
+                "grid": f"{g}x{g}", "method": m,
+                "max_abs_dev_blockstats_vs_direct":
+                    float(np.nanmax(dev[mi])) if np.isfinite(
+                        dev[mi]).any() else np.nan,
+                "min_rel_sd": float(np.nanmin(rel_sd[mi])),
+                "numerically_meaningful": bool(meaningful[mi]),
+                "n_pairs_defined": int(np.isfinite(obs_pair[mi]).sum())})
+        devs = {r["method"]: r["max_abs_dev_blockstats_vs_direct"]
+                for r in check_rows if r["grid"] == f"{g}x{g}"}
+        worst = np.nanmax([devs[m] for mi, m in enumerate(methods)
+                           if meaningful[mi] and np.isfinite(devs[m])])
+        print(f"  no-resample check (well-conditioned methods): "
+              f"max |blockstats - direct| = {worst:.3g}")
+        for mi, m in enumerate(methods):
+            if not meaningful[mi]:
+                print(f"    {m}: quantisation-limited column "
+                      f"(min rel SD {np.nanmin(rel_sd[mi]):.2e}); "
+                      f"deviation {devs[m]:.3g} recorded, not asserted")
+        assert worst < 1e-10, "block-stats aggregation deviates from the " \
+            "direct Pearson correlation on the unresampled data"
+
+        cc = bootstrap_cc(A, T, ids, nblocks, B)        # B x (m*nS) x t
         cc = cc.reshape(B, len(methods), nS, len(TGT))  # B x m x s x t
         mean_cc = np.nanmean(cc.reshape(B, len(methods), -1), axis=2)  # B x m
 
         for mi, m in enumerate(methods):
             lo, med, hi = pctl(mean_cc[:, mi])
             meth_rows.append({"grid": f"{g}x{g}", "n_blocks": nblocks,
-                              "method": m, "mean_cc_ci_lo": lo,
-                              "mean_cc_median": med, "mean_cc_ci_hi": hi})
+                              "method": m,
+                              "obs_mean_cc": obs_mean[mi],
+                              "mean_cc_ci_lo": lo,
+                              "mean_cc_median": med, "mean_cc_ci_hi": hi,
+                              "n_valid_reps":
+                                  int(np.isfinite(mean_cc[:, mi]).sum())})
 
         comps = ([("guidedpls", m) for m in methods if m != "guidedpls"]
                  + [(a, b) for a, b in
@@ -222,8 +308,11 @@ def main():
                 lo, med, hi = pctl(d[ok])
             diff_rows.append({"grid": f"{g}x{g}",
                               "comparison": f"{a} - {b}",
+                              "obs_diff": obs_mean[methods.index(a)]
+                              - obs_mean[methods.index(b)],
                               "diff_ci_lo": lo, "diff_median": med,
-                              "diff_ci_hi": hi})
+                              "diff_ci_hi": hi,
+                              "n_valid_reps": int(ok.sum())})
 
         if g == MAIN_GRID:
             for m in ["guidedpls", "metadata_baseline",
@@ -237,7 +326,9 @@ def main():
                         lo, med, hi = pctl(cc[:, mi, si, ti])
                         pair_rows.append({
                             "method": m, "source_marker": s,
-                            "target_marker": t, "cc_ci_lo": lo,
+                            "target_marker": t,
+                            "obs_cc": obs_pair[mi, si, ti],
+                            "cc_ci_lo": lo,
                             "cc_median": med, "cc_ci_hi": hi})
 
     pd.DataFrame(meth_rows).to_csv(
@@ -246,6 +337,8 @@ def main():
         TABLES / f"{DATASET}_bootstrap_diff_ci.csv", index=False)
     pd.DataFrame(pair_rows).to_csv(
         TABLES / f"{DATASET}_bootstrap_pair_ci_guidedpls.csv", index=False)
+    pd.DataFrame(check_rows).to_csv(
+        TABLES / f"{DATASET}_bootstrap_obs_check.csv", index=False)
     print("wrote bootstrap CI tables "
           f"(B={B}, grids {GRID_SIZES}, seed 20261208)")
 
