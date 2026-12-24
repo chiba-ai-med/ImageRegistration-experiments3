@@ -1,5 +1,7 @@
 # ImageRegistration-experiments3
 
+[![DOI](https://zenodo.org/badge/github/1160452187.svg)](https://doi.org/10.5281/zenodo.25587072)
+
 A reproducible Snakemake workflow that benchmarks cross-modal spatial alignment between lipid mass-spectrometry imaging (MSI, SL section 12) and spatial transcriptomics (ST section 32) on mouse brain tissue (dataset `251208`). Optimal-transport baselines (qGW, FRLC, LR-GW) and image-registration baselines are compared against **guided-PLS** and label-aggregation baselines: on this dataset no IR/OT method yields a useful signal transfer, while the label-guided methods (guided-PLS and metadata-aggregated PCA) do.
 
 This repository is one of four sibling repositories that together support a single manuscript on guided-PLS:
